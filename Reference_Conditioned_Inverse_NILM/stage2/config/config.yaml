@@ -2,6 +2,12 @@
 experiment_id: mart_nilm_paper
 model_name: mart_nilm
 
+# Saved baseline results from the corrected MART-NILM evaluation protocol.
+# Used only for report figures; never used for training or checkpoint selection.
+reporting:
+  baseline_cache_dir: ../results/baseline
+  baseline_run_dir: experiment_results/controlled_20261214/baseline
+
 data:
   state_label_source: csv
 

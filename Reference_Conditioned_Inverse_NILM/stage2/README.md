@@ -64,6 +64,22 @@ results/pipeline_<timestamp>_reference/
 groups, five appliances plus Avg., and seven metric blocks. Single-seed
 results are shown without standard deviations. Its adjacent CSV records the
 underlying values, and PDF/SVG versions remain sharp when scaled.
+`paper_baseline_comparison.png` adds the saved MART-NILM baseline from
+`reporting.baseline_run_dir` in `config/config.yaml`. Each best value is bold
+(lower power errors, higher detection scores), including ties. These reference
+metrics are used for reporting only.
+
+Train the baseline once from the project directory with
+`python main.py --conditioning none`. It is stored separately under
+`results/baseline/mart_nilm_seed2026/`, including `best.pt`, configuration,
+history, calibration, predictions, test metrics and figures. Running the same
+command again reuses that checkpoint and saved metrics. If an evaluation split
+is missing, only that split is evaluated; the baseline is not retrained.
+New reference/ID reports prefer this saved baseline. Until it exists, reports
+reuse the previously saved baseline at `reporting.baseline_run_dir`.
+The cache directory is configured by `reporting.baseline_cache_dir` in the
+single Stage-2 config file. A different baseline experiment should use a
+different cache directory so the original comparison remains reproducible.
 `--skip-training-plots` disables expensive epoch waveform snapshots; final
 loss curves, result tables and final evaluation waveforms are still saved.
 Historical runs stay at their original paths. To regenerate PNGs from saved

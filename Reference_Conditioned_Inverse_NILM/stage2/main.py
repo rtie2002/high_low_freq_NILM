@@ -8,7 +8,7 @@ from pathlib import Path
 
 import torch
 
-from config import load_single_config, merge_configs
+from config import load_single_config, load_yaml, merge_configs
 from data.dataloader import resolve_test_scenarios
 from evaluation.run_summary import print_run_cost_summary, print_val_test_comparison
 from evaluation.plots import export_run_figures
@@ -34,10 +34,24 @@ def main():
                         help="Save waveforms during final evaluation only.")
     args = parser.parse_args()
 
+    # Report settings are independent of datasets, normalization and model weights.
+    raw_config = load_yaml(CONFIG)
+    reporting = raw_config["reporting"]
+    baseline_path = reporting.get("baseline_run_dir")
+    baseline_dir = ROOT / baseline_path if baseline_path else None
+    saved_seed = None
+    if args.run_dir is not None and (args.run_dir / "run_manifest.json").is_file():
+        saved_seed = json.loads((args.run_dir / "run_manifest.json").read_text(encoding="utf-8")).get("seed")
+    report_seed = args.seed if args.seed is not None else saved_seed or raw_config["experiment"]["seed"]
+    cached_baseline = ROOT / reporting["baseline_cache_dir"] / f"mart_nilm_seed{report_seed}"
+    if all((cached_baseline / "test" / house / "metrics.csv").is_file()
+           for house in ("ukdale_house2", "refit_house20")):
+        baseline_dir = cached_baseline
+
     if args.mode == "report":
         if args.run_dir is None:
             parser.error("--mode report requires --run-dir")
-        export_run_figures(args.run_dir)
+        export_run_figures(args.run_dir, baseline_dir)
         return
 
     experiment, model_config = load_single_config(CONFIG)
@@ -78,7 +92,7 @@ def main():
         tests = [s for s in splits if s in resolve_test_scenarios(experiment)]
         if "validation" in splits and tests:
             print_val_test_comparison(run_dir, test_scenarios=tests)
-        export_run_figures(run_dir)
+        export_run_figures(run_dir, baseline_dir)
         print_run_cost_summary(run_dir)
 
 

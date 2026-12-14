@@ -141,7 +141,7 @@ def save_metrics_figure(metrics: pd.DataFrame, output_path: Path, *, title: str,
     return output_path
 
 
-def export_run_figures(run_dir: Path) -> None:
+def export_run_figures(run_dir: Path, baseline_run_dir: Path | None = None) -> None:
     """Rebuild final figures from saved CSVs, without model inference or training."""
     run_dir = Path(run_dir)
     best_epoch = None
@@ -156,8 +156,10 @@ def export_run_figures(run_dir: Path) -> None:
     if (run_dir / "loss_detail.csv").is_file():
         plot_loss_components(run_dir / "loss_detail.csv", run_dir / "loss_components.png", dpi=300)
     # Include the old controlled-results export layout as well as real run folders.
-    paths = list(run_dir.glob("*metrics.csv")) + list((run_dir / "metrics").glob("*metrics.csv"))
-    paths += list((run_dir / "test").glob("*/*metrics.csv"))
+    paths = [run_dir / "validation_metrics.csv", run_dir / "test_metrics.csv",
+             run_dir / "metrics" / "validation_metrics.csv"]
+    paths = [path for path in paths if path.is_file()]
+    paths += list((run_dir / "test").glob("*/metrics.csv"))
     for path in paths:
         frame = pd.read_csv(path)
         split = str(frame["split"].iloc[0]) if "split" in frame else path.stem
@@ -177,6 +179,15 @@ def export_run_figures(run_dir: Path) -> None:
         paper = save_paper_metrics_figure(
             [(labels.get(mode, mode), pd.read_csv(uk), pd.read_csv(refit))], run_dir / "paper_metrics.png")
         print(f"Paper-style metrics: {paper}")
+        if baseline_run_dir is not None and mode != "none" and Path(baseline_run_dir).resolve() != run_dir.resolve():
+            baseline_run_dir = Path(baseline_run_dir)
+            baseline_uk = pd.read_csv(baseline_run_dir / "test" / "ukdale_house2" / "metrics.csv")
+            baseline_refit = pd.read_csv(baseline_run_dir / "test" / "refit_house20" / "metrics.csv")
+            comparison = save_paper_metrics_figure(
+                [("MART-NILM", baseline_uk, baseline_refit),
+                 (labels.get(mode, mode), pd.read_csv(uk), pd.read_csv(refit))],
+                run_dir / "paper_baseline_comparison.png")
+            print(f"Baseline comparison (best cells in bold): {comparison}")
 
 
 def _ensure_parent(path: str | Path) -> Path:

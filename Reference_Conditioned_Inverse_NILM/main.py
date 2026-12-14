@@ -8,6 +8,8 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+import yaml
+
 
 PROJECT = Path(__file__).resolve().parent
 STAGE1 = PROJECT / "stage1"
@@ -44,6 +46,27 @@ def main() -> None:
         run_step("Export existing results", str(STAGE2 / "main.py"),
                  "--mode", "report", "--run-dir", str(args.report_only.resolve()))
         return
+    settings = yaml.safe_load((STAGE2 / "config" / "config.yaml").read_text(encoding="utf-8"))
+    baseline_dir = (STAGE2 / settings["reporting"]["baseline_cache_dir"] / f"mart_nilm_seed{args.seed}").resolve()
+    baseline_checkpoint = baseline_dir / "best.pt"
+    baseline_splits = {
+        "validation": baseline_dir / "validation_metrics.csv",
+        "refit_house20": baseline_dir / "test" / "refit_house20" / "metrics.csv",
+        "ukdale_house2": baseline_dir / "test" / "ukdale_house2" / "metrics.csv",
+    }
+    if args.conditioning == "none" and baseline_checkpoint.is_file():
+        missing = [split for split, path in baseline_splits.items() if not path.is_file()]
+        if missing:
+            data_path = args.data_path or default_data_path()
+            run_step("Complete cached baseline evaluation", str(STAGE2 / "main.py"),
+                     "--mode", "evaluate", "--conditioning", "none",
+                     "--checkpoint", str(baseline_checkpoint), "--run-dir", str(baseline_dir),
+                     "--data-path", str(data_path), "--seed", str(args.seed), "--eval-splits", *missing)
+        else:
+            print(f"Reusing baseline; training skipped: {baseline_dir}", flush=True)
+            run_step("Refresh baseline report", str(STAGE2 / "main.py"),
+                     "--mode", "report", "--run-dir", str(baseline_dir), "--seed", str(args.seed))
+        return
     if args.data_path is None:
         args.data_path = default_data_path()
 
@@ -55,10 +78,10 @@ def main() -> None:
 
     # Stage 1 is required only for reference conditioning. The baseline and
     # ID control do not use a Stage-1 encoder or reference bank.
-    experiment_dir = PROJECT / "results" / f"pipeline_{datetime.now():%Y%m%d_%H%M%S_%f}_{args.conditioning}"
-    experiment_dir.mkdir(parents=True)
+    experiment_dir = baseline_dir if args.conditioning == "none" else PROJECT / "results" / f"pipeline_{datetime.now():%Y%m%d_%H%M%S_%f}_{args.conditioning}"
+    experiment_dir.mkdir(parents=True, exist_ok=args.conditioning == "none")
     stage1_dir = experiment_dir / "stage1"
-    run_dir = experiment_dir / "stage2"
+    run_dir = experiment_dir if args.conditioning == "none" else experiment_dir / "stage2"
     bank = experiment_dir / "reference_bank.pt"
     print(f"Experiment folder: {experiment_dir}", flush=True)
     if args.conditioning == "reference":

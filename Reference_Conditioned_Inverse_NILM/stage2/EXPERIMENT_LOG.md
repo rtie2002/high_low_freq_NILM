@@ -19,6 +19,17 @@
 - The final report also exports `paper_metrics.png`, PDF, SVG and CSV with
   UK-DALE/REFIT groups and metric/method rows, matching the paper table layout.
   Single-seed runs have no invented standard deviation or baseline numbers.
+- Recovered the completed remote `pipeline_20261214_223949_reference` under
+  `results/pipeline_20261214_223949_reference/{stage1,stage2}` by copying its
+  outputs and the bank-linked Stage-1 run. Original folders were retained.
+  Report-only export produced loss curves and all three appliance metric PNGs;
+  all three metric CSV hashes match the originals. There are 150 waveform PNGs.
+- Added a paper-style comparison with the saved seed-2026 MART-NILM baseline,
+  with best cells bold. Latest-run normalization, CSV definitions and evaluation
+  settings match the controlled comparison. No baseline was retrained.
+- Future baseline training uses a separate seed-specific cache. Completed
+  baseline checkpoints/metrics are reused; incomplete evaluation is finished
+  without another baseline training run.
 
 ## 2026-12-14: baseline audit and controlled design
 
