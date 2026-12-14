@@ -35,6 +35,13 @@
   its expensive end-of-training plot export (more than 300 PNGs), after the
   checkpoint existed. Formal runs disable training-time plots and use final
   evaluation to save waveforms.
+- The narrow checkpoint was separately loaded and evaluated on validation:
+  macro MAE 40.055 W, macro F1 0.453 after only one epoch. This confirms the
+  checkpoint and evaluation path; it is not a meaningful performance result.
+- `run_controls.ps1` executes reference and ID runs sequentially with seed
+  2026, the same original MART dataset and training config, 150 configured
+  epochs, validation checkpoint selection, and final validation evaluation.
+  The test houses are excluded until validation comparison is complete.
 
 ## Pending results
 
