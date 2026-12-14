@@ -1,0 +1,44 @@
+{
+  "source_split": "validation",
+  "threshold_source": "validation_sweep",
+  "appliances": [
+    "kettle",
+    "fridge",
+    "dishwasher",
+    "washingmachine",
+    "microwave"
+  ],
+  "thresholds": {
+    "kettle": 0.95,
+    "fridge": 0.35,
+    "dishwasher": 0.67,
+    "washingmachine": 0.65,
+    "microwave": 0.94
+  },
+  "postprocess": {
+    "enabled": true,
+    "sample_seconds": 8.0,
+    "min_on_samples": {
+      "kettle": 0,
+      "fridge": 0,
+      "dishwasher": 0,
+      "washingmachine": 0,
+      "microwave": 4
+    },
+    "merge_gap_samples": {
+      "kettle": 0,
+      "fridge": 0,
+      "dishwasher": 0,
+      "washingmachine": 0,
+      "microwave": 3
+    }
+  },
+  "validation_f1": {
+    "kettle": 0.868,
+    "fridge": 0.83,
+    "dishwasher": 0.695,
+    "washingmachine": 0.853,
+    "microwave": 0.466
+  },
+  "validation_macro_f1": 0.742
+}

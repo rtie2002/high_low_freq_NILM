@@ -43,8 +43,6 @@
   epochs, validation checkpoint selection, and final validation evaluation.
   The test houses are excluded until validation comparison is complete.
 
-## Pending results
-
 ## Completed controlled run: seed 2026
 
 All three models were evaluated with the corrected five-week all-house data,
@@ -90,7 +88,8 @@ or query-dependent matching, assessed on validation before another test
 evaluation.
 
 Raw per-appliance metrics and the three matched UK-DALE microwave plots are in
-`experiment_results/controlled_20261214/`. The same directory has matched
+the corresponding `baseline/`, `reference/`, and `id/` subfolders under
+`experiment_results/controlled_20261214/`. The same subfolders have matched
 UK-DALE fridge context plots and REFIT 20 long background-range plots for all
 three models. Full checkpoints, histories,
 validation and test predictions, calibration files, metric tables and waveform
@@ -99,7 +98,7 @@ collections remain on the training machine under:
 `D:\Raymond\high_low_freq_NILM_reference_experiment\Reference_Conditioned_Inverse_NILM\stage2\runs\`
 
 The reference bank is copied to
-`experiment_results/controlled_20261214/fixed_reference_bank.pt`. Its source
+`experiment_results/controlled_20261214/reference/reference_bank.pt`. Its source
 Stage-1 checkpoint and manifest were checked at bank creation; event IDs,
 houses and manifest hash are in the bank payload. The original remote checkout
 and its unrelated changes were preserved.
