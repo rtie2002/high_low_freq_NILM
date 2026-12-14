@@ -27,10 +27,15 @@ To score an existing MART-NILM checkpoint without training:
 & 'C:\Users\PC\anaconda3\envs\nilm\python.exe' main.py --mode evaluate --checkpoint 'D:\path\to\best.pt'
 ```
 
-To run Stage 1, build the training-only reference bank, train Stage 2, and
-evaluate the selected checkpoint in one sequence, run
-`..\run_full_pipeline.ps1` from the project directory. Pass `-DataPath` when
-the prepared aggregate dataset is outside the default training-machine path.
+To run the complete Stage 1 -> reference-bank -> Stage 2 pipeline, use the
+project-level `main.py`:
+
+```powershell
+python ..\main.py
+```
+
+Pass `--data-path` when the prepared aggregate dataset is outside the default
+local or training-machine paths.
 
 The original runner selects the best checkpoint from validation, then saves
 per-appliance metrics, calibrated state results, and appliance ON-period and
