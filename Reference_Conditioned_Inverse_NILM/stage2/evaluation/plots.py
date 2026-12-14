@@ -21,6 +21,80 @@ from evaluation.output_format import save_result_table
 WAVEFORM_DPI = 300
 
 
+def save_paper_metrics_figure(methods, output_path: Path) -> Path:
+    """Paper layout: metric/method rows, dataset/appliance column groups.
+
+    Each item is (method label, UK-DALE metrics DataFrame, REFIT DataFrame).
+    All values, including Avg., are read from the evaluator's CSV rows.
+    A single seed is shown without a standard deviation.
+    """
+    metrics = [("MAE", "mae", False), ("SAE", "sae", False),
+               ("ON MAE", "on_mae", False), ("AP", "average_precision", True),
+               ("Precision", "precision", True), ("Recall", "recall", True),
+               ("F1", "f1", True)]
+    apps = ["kettle", "fridge", "dishwasher", "washingmachine", "microwave", "overall"]
+    names = ["Kettle", "Fridge", "Dishwasher", "Washer", "Microwave", "Avg."]
+    frames = [(name, uk.set_index("appliance"), refit.set_index("appliance"))
+              for name, uk, refit in methods]
+    rows = len(metrics) * len(frames)
+    # Coordinates use a constant row height, keeping font sizes stable as methods increase.
+    height = rows + 2.9
+    with plt.rc_context({"font.family": "serif", "font.serif": ["Times New Roman", "DejaVu Serif"],
+                         "pdf.fonttype": 42, "svg.fonttype": "none"}):
+        fig, ax = plt.subplots(figsize=(22, max(4.4, .35 * height)))
+        ax.set(xlim=(0, 16.4), ylim=(-.8, rows + 2.1))
+        ax.axis("off")
+        left, method_x, split_x, right = .05, .7, 2.5, 16.3
+        cell_w = (right - split_x) / 12
+        divider = split_x + 6 * cell_w
+        top, head_mid, head_bottom = rows + 1.85, rows + .95, rows + .05
+        ax.hlines([top, head_bottom], left, right, color="black", lw=1.2)
+        ax.hlines(head_mid, split_x, right, color="black", lw=.8)
+        ax.vlines([split_x, divider], 0, top, color="black", lw=.8)
+        ax.text(left, rows + .94, "Metric", va="center", fontsize=12)
+        ax.text(method_x, rows + .94, "Method", va="center", fontsize=12)
+        ax.text((split_x + divider) / 2, rows + 1.4, "UK-DALE", ha="center", va="center", fontsize=15)
+        ax.text((divider + right) / 2, rows + 1.4, "REFIT", ha="center", va="center", fontsize=15)
+        for dataset_index in range(2):
+            for app_index, name in enumerate(names):
+                x = split_x + (dataset_index * 6 + app_index + .5) * cell_w
+                ax.text(x, rows + .5, name, ha="center", va="center", fontsize=12)
+        records = []
+        row_number = 0
+        for metric_label, key, higher_better in metrics:
+            metric_top = rows - row_number
+            ax.text(left, metric_top - len(frames) / 2, metric_label, va="center", fontsize=12)
+            for method_index, (method, uk, refit) in enumerate(frames):
+                y = rows - row_number - .5
+                ax.text(method_x, y, method, va="center", fontsize=12)
+                for dataset_index, frame in enumerate((uk, refit)):
+                    for app_index, app in enumerate(apps):
+                        value = float(frame.loc[app, key]) if app in frame.index and key in frame else np.nan
+                        candidates = [float(item[dataset_index + 1].loc[app, key])
+                                      for item in frames if app in item[dataset_index + 1].index and key in item[dataset_index + 1]]
+                        candidates = [v for v in candidates if np.isfinite(v)]
+                        best = (max(candidates) if higher_better else min(candidates)) if candidates else np.nan
+                        bold = len(frames) > 1 and np.isfinite(value) and np.isclose(value, best, rtol=0, atol=1e-9)
+                        label = "—" if not np.isfinite(value) else (f"{value:.3f}" if higher_better else f"{value:.1f}")
+                        x = split_x + (dataset_index * 6 + app_index + .5) * cell_w
+                        ax.text(x, y, label, ha="center", va="center", fontsize=12,
+                                weight="bold" if bold else "normal")
+                        records.append({"metric": metric_label, "method": method,
+                                        "dataset": ("UK-DALE", "REFIT")[dataset_index],
+                                        "appliance": app, "value": value})
+                row_number += 1
+            ax.hlines(rows - row_number, left, right, color="black", lw=.8)
+        ax.text(left, -.55, "Single-seed results; no standard deviation. Avg. uses the evaluator's overall row. MAE, SAE and ON MAE are in W.",
+                fontsize=10, va="center")
+        fig.subplots_adjust(left=.015, right=.995, top=.99, bottom=.025)
+        output_path = _ensure_parent(output_path)
+        for extension in (".png", ".pdf", ".svg"):
+            fig.savefig(output_path.with_suffix(extension), dpi=400, bbox_inches="tight", facecolor="white")
+        plt.close(fig)
+    save_result_table(pd.DataFrame(records), output_path.with_suffix(".csv"))
+    return output_path
+
+
 def save_metrics_figure(metrics: pd.DataFrame, output_path: Path, *, title: str, dpi: int = 300) -> Path:
     """Render the existing evaluator's values; do not recalculate metrics.
 
@@ -94,6 +168,15 @@ def export_run_figures(run_dir: Path) -> None:
         if validation.is_file():
             save_val_test_comparison_figure(validation, path, path.parent / "validation_test_comparison.png",
                                             section_names=("Validation", path.parent.name), dpi=300)
+    uk = run_dir / "test" / "ukdale_house2" / "metrics.csv"
+    refit = run_dir / "test" / "refit_house20" / "metrics.csv"
+    if uk.is_file() and refit.is_file():
+        conditioning_path = run_dir / "conditioning.json"
+        mode = json.loads(conditioning_path.read_text(encoding="utf-8")).get("mode", "none") if conditioning_path.is_file() else run_dir.name
+        labels = {"none": "MART-NILM", "reference": "MART + reference", "id": "MART + ID"}
+        paper = save_paper_metrics_figure(
+            [(labels.get(mode, mode), pd.read_csv(uk), pd.read_csv(refit))], run_dir / "paper_metrics.png")
+        print(f"Paper-style metrics: {paper}")
 
 
 def _ensure_parent(path: str | Path) -> Path:

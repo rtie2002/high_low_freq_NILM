@@ -16,6 +16,9 @@
   no training, threshold calibration, or model inference is performed.
 - The final test call no longer repeats validation inference: the selected
   checkpoint's validation results and calibration already exist.
+- The final report also exports `paper_metrics.png`, PDF, SVG and CSV with
+  UK-DALE/REFIT groups and metric/method rows, matching the paper table layout.
+  Single-seed runs have no invented standard deviation or baseline numbers.
 
 ## 2026-12-14: baseline audit and controlled design
 

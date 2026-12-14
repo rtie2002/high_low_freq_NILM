@@ -52,6 +52,7 @@ results/pipeline_<timestamp>_reference/
     ├── history.csv / loss_detail.csv
     ├── training_loss.png / loss_components.png
     ├── validation_metrics.csv / validation_metrics.png
+    ├── paper_metrics.png / paper_metrics.pdf / paper_metrics.svg
     ├── test/refit_house20/metrics.csv / metrics.png
     ├── test/ukdale_house2/metrics.csv / metrics.png
     └── waveforms/<split>/evaluate/<appliance>/...
@@ -59,6 +60,10 @@ results/pipeline_<timestamp>_reference/
 
 `validation_metrics.png` is the per-appliance results table;
 `live_validation_metrics.png` contains the validation metric curves.
+`paper_metrics.png` uses the paper table layout: UK-DALE and REFIT column
+groups, five appliances plus Avg., and seven metric blocks. Single-seed
+results are shown without standard deviations. Its adjacent CSV records the
+underlying values, and PDF/SVG versions remain sharp when scaled.
 `--skip-training-plots` disables expensive epoch waveform snapshots; final
 loss curves, result tables and final evaluation waveforms are still saved.
 Historical runs stay at their original paths. To regenerate PNGs from saved
