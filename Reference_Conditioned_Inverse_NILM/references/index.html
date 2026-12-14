@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-Hans"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reference-Conditioned NILM · 论文索引</title>
+<style>body{max-width:960px;margin:4% auto;padding:0 4%;font:17px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;color:#142d44}h1{font-size:30px}h2{margin-top:2em;border-bottom:2px solid #087874;font-size:21px}a{color:#005d72;text-decoration:none}a:hover{text-decoration:underline}p,small{color:#516478}li{padding:9px 0 12px 8px;border-bottom:1px solid #e3e7e9}li::marker{font-weight:bold;color:#527084}ol{list-style:decimal-leading-zero}strong{color:#9a4a03}small{display:block;margin-top:4px}</style>
+<h1>Reference-Conditioned NILM 论文索引</h1>
+<p>21 篇文献，19 份本地全文。点击标题打开 PDF，01 和 04 仅有出版页链接。编号沿用讨论中的顺序。</p>
+<p>建议先读 02、03、11，比较真实参考和类别条件。再读 16、17、18，设计条件注入与多原型实验。</p>
+<h2>参考波形与电器查询</h2><ol start="1">
+<li><a href="https://doi.org/10.1109/IJCNN64981.2025.11227967">QueryNILM: Query based Non-Intrusive Load Monitoring with Appliance Embeddings</a><small><strong>仅出版页 ↗</strong>　电器向量查询与多电器联合训练</small></li>
+<li><a href="01_Reference_Conditioned_NILM/02_FM4NILM.pdf">Ask for Any Appliance: A Prompt-Programmable Foundation Model for Non-Intrusive Load Monitoring</a><small><a href="https://arxiv.org/abs/2609.23146">论文来源 ↗</a>　文本提示与运行波形示例，含错误参考对照。预印本</small></li>
+<li><a href="01_Reference_Conditioned_NILM/03_Conditioned_FCNdAE.pdf">Conditioned fully convolutional denoising autoencoder for multi-target NILM</a><small><a href="https://doi.org/10.1007/s00521-024-10552-0">论文来源 ↗</a>　同一模型通过条件输入选择目标电器</small></li>
+<li><a href="https://doi.org/10.1016/j.apenergy.2024.123157">ApplianceFilter: Targeted electrical appliance disaggregation with prior knowledge fusion</a><small><strong>仅出版页 ↗</strong>　融合电器统计先验</small></li>
+</ol>
+<h2>多电器分解与背景负荷</h2><ol start="5">
+<li><a href="02_Multi_Appliance_and_Background/05_Subtask_Gated_Networks.pdf">Subtask Gated Networks for Non-Intrusive Load Monitoring</a><small><a href="https://arxiv.org/abs/1811.06692">论文来源 ↗</a>　开关状态如何控制功率回归</small></li>
+<li><a href="02_Multi_Appliance_and_Background/06_UNet_NILM.pdf">UNet-NILM: A Deep Neural Network for Multi-tasks Appliances State Detection and Power Estimation in NILM</a><small><a href="https://doi.org/10.1145/3427771.3427859">论文来源 ↗</a>　多电器功率与状态联合预测。沿用本地文献库全文</small></li>
+<li><a href="02_Multi_Appliance_and_Background/07_RAPC_Net.pdf">RAPC-Net: Residual-Aware Physical Consistency Network for Multi-Appliance NILM</a><small><a href="https://doi.org/10.3390/app16178866">论文来源 ↗</a>　剩余负荷与物理一致性约束</small></li>
+<li><a href="02_Multi_Appliance_and_Background/08_BEACON.pdf">BEACON: A Background-Swap, Event-Gated Network for Cross-Building Non-Intrusive Load Monitoring, Evaluated with a Leakage-Aware House-Level Benchmark</a><small><a href="https://doi.org/10.3390/make8120429">论文来源 ↗</a>　跨住户评估及背景交换消融</small></li>
+<li><a href="02_Multi_Appliance_and_Background/09_Neural_NILM.pdf">Neural NILM: Deep Neural Networks Applied to Energy Disaggregation</a><small><a href="https://arxiv.org/abs/1507.06594">论文来源 ↗</a>　深度神经网络负荷分解基线</small></li>
+</ol>
+<h2>目标声音提取</h2><ol start="10">
+<li><a href="03_Target_Sound_Extraction/10_VoiceFilter.pdf">VoiceFilter: Targeted Voice Separation by Speaker-Conditioned Spectrogram Masking</a><small><a href="https://arxiv.org/abs/1810.04826">论文来源 ↗</a>　参考编码器与提取网络</small></li>
+<li><a href="03_Target_Sound_Extraction/11_SoundBeam.pdf">SoundBeam: Target Sound Extraction Conditioned on Sound-Class Labels and Enrollment Clues for Increased Performance and Continuous Learning</a><small><a href="https://arxiv.org/abs/2204.03895">论文来源 ↗</a>　类别条件与真实参考样本对照</small></li>
+<li><a href="03_Target_Sound_Extraction/12_SpeakerBeam.pdf">Improving Speaker Discrimination of Target Speech Extraction with Time-Domain SpeakerBeam</a><small><a href="https://arxiv.org/abs/2001.08378">论文来源 ↗</a>　提升不同目标之间的区分能力</small></li>
+<li><a href="03_Target_Sound_Extraction/13_Few_Shot_Target_Sound_Extraction.pdf">Few-Shot Learning of New Sound Classes for Target Sound Extraction</a><small><a href="https://www.isca-archive.org/interspeech_2021/delcroix21_interspeech.pdf">论文来源 ↗</a>　少量参考样本与新类别</small></li>
+<li><a href="03_Target_Sound_Extraction/14_Universal_Speaker_Extraction.pdf">Universal Speaker Extraction in the Presence and Absence of Target Speakers for Speech of One and Two Talkers</a><small><a href="https://www.isca-archive.org/interspeech_2021/borsdorf21_interspeech.pdf">论文来源 ↗</a>　目标缺席时的训练情境</small></li>
+<li><a href="03_Target_Sound_Extraction/15_Speaker_Presence_and_Absence.pdf">Speaker Extraction with Detection of Presence and Absence of Target Speakers</a><small><a href="https://www.isca-archive.org/interspeech_2023/zhang23k_interspeech.pdf">论文来源 ↗</a>　目标存在检测与提取</small></li>
+</ol>
+<h2>特征调节与原型学习</h2><ol start="16">
+<li><a href="04_Conditioning_and_Prototypes/16_FiLM.pdf">FiLM: Visual Reasoning with a General Conditioning Layer</a><small><a href="https://arxiv.org/abs/1709.07871">论文来源 ↗</a>　利用参考向量调节通道特征</small></li>
+<li><a href="04_Conditioning_and_Prototypes/17_Prototypical_Networks.pdf">Prototypical Networks for Few-shot Learning</a><small><a href="https://arxiv.org/abs/1703.05175">论文来源 ↗</a>　每个类别一个原型</small></li>
+<li><a href="04_Conditioning_and_Prototypes/18_Infinite_Mixture_Prototypes.pdf">Infinite Mixture Prototypes for Few-shot Learning</a><small><a href="https://proceedings.mlr.press/v97/allen19b/allen19b.pdf">论文来源 ↗</a>　同一类别的多个原型</small></li>
+<li><a href="04_Conditioning_and_Prototypes/19_Supervised_Contrastive_Learning.pdf">Supervised Contrastive Learning</a><small><a href="https://arxiv.org/abs/2004.11362">论文来源 ↗</a>　有监督的表征学习</small></li>
+</ol>
+<h2>逆问题与源分离</h2><ol start="20">
+<li><a href="05_Inverse_Problems/20_Deep_Generative_Priors.pdf">Source Separation with Deep Generative Priors</a><small><a href="https://proceedings.mlr.press/v119/jayaram20a/jayaram20a.pdf">论文来源 ↗</a>　从混合信号反推多个来源</small></li>
+<li><a href="05_Inverse_Problems/21_Kolter_Jaakkola_Additive_FHMM.pdf">Approximate Inference in Additive Factorial HMMs with Application to Energy Disaggregation</a><small><a href="https://proceedings.mlr.press/v22/zico12/zico12.pdf">论文来源 ↗</a>　处理未建模用电的加性模型</small></li>
+</ol>
+</html>
