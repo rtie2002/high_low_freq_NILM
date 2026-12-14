@@ -1,16 +1,9 @@
-# Mixed UK-DALE + REFIT house-held-out protocol.
-#
-# Training: best active contiguous 5-week sub-blocks inside the established
-# 8-week intervals, so the duration ablation does not change calendar periods
-#   UK-DALE 1; REFIT 3, 5, 9, 11
-# Validation: complete held-out 8-week blocks
-#   UK-DALE 5; REFIT 2
-# Test: same houses and 8-week calendar bounds as the established protocol,
-# re-extracted from the current corrected original CSVs
-#   UK-DALE 2; REFIT 20
-dataset_id: mixed_ukdale_refit_5w_house_split
+# Exact MART-NILM paper protocol: one continuous five-week block per house.
+# Train: UK-DALE 1; REFIT 3, 5, 9, 11.
+# Validation: UK-DALE 5; REFIT 2. Test: UK-DALE 2; REFIT 20.
+dataset_id: mixed_ukdale_refit_5w_all_house_split
 seed: 2026
-data_root: ../../martnilm/datasets/mixed_ukdale_refit_5w_house_split
+data_root: ../../martnilm/datasets/mixed_ukdale_refit_5w_all_house_split
 
 csv:
   sample_seconds: 8
@@ -30,7 +23,7 @@ csv:
 
 # Fitted only on the five training houses. Validation/test houses never
 # contribute to normalization statistics.
-normalization_file: ../../../martnilm/datasets/mixed_ukdale_refit_5w_house_split/normalization_stats.json
+normalization_file: ../../../martnilm/datasets/mixed_ukdale_refit_5w_all_house_split/normalization_stats.json
 
 evaluation:
   on_thresholds_watts:

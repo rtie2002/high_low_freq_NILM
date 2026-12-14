@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
+
+import torch
 
 from config import load_experiment, load_model_config, merge_configs
 from data.dataloader import resolve_test_scenarios
@@ -25,14 +28,33 @@ def main():
     parser.add_argument("--epochs", type=int)
     parser.add_argument("--seed", type=int)
     parser.add_argument("--eval-splits", nargs="+")
+    parser.add_argument("--conditioning", choices=("none", "reference", "id"), default="none")
+    parser.add_argument("--reference-bank", type=Path)
     args = parser.parse_args()
 
     experiment = load_experiment(EXPERIMENT)
     model_config = load_model_config(MODEL_CONFIG)
+    conditioning = {"mode": args.conditioning}
+    if args.conditioning == "reference":
+        if args.reference_bank is None:
+            parser.error("--reference-bank is required for reference conditioning")
+        bank = torch.load(args.reference_bank, map_location="cpu", weights_only=True)
+        expected = tuple(experiment["csv"]["appliances"])
+        actual = tuple(name.replace("_", "") for name in bank["appliances"])
+        if actual != expected:
+            raise ValueError(f"Reference order {actual} differs from Stage-2 order {expected}")
+        conditioning["vectors"] = bank["vectors"].tolist()
+    model_config["architecture"]["conditioning"] = conditioning
     merged = merge_configs(experiment, model_config)
     data_root = args.data_path or ROOT / experiment["data_root"]
     adapter = MARTNILMAdapter(merged, data_root=str(data_root.resolve()))
-    run_dir = args.run_dir or ROOT / "runs" / merged["experiment_id"] / "mart_nilm"
+    run_dir = args.run_dir or ROOT / "runs" / merged["experiment_id"] / args.conditioning
+    run_dir.mkdir(parents=True, exist_ok=True)
+    (run_dir / "conditioning.json").write_text(json.dumps({
+        "mode": args.conditioning,
+        "reference_bank": str(args.reference_bank) if args.reference_bank else None,
+        "checkpoint": str(args.checkpoint) if args.checkpoint else None,
+    }, indent=2), encoding="utf-8")
 
     if args.mode in ("train", "train_evaluate"):
         checkpoint = train_model(adapter, run_dir, epochs=args.epochs, seed=args.seed)

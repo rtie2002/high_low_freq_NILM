@@ -568,6 +568,33 @@ class CrossApplianceRelationAttention(nn.Module):
         return out
 
 
+class ApplianceConditioning(nn.Module):
+    """Apply the same learned affine map to five fixed reference or ID vectors.
+
+    Both controls have exactly the same trainable parameters. The reference
+    control uses Stage-1 event centroids; the ID control uses orthogonal IDs.
+    Zero initialization makes the conditioned model begin as MART-NILM.
+    """
+
+    def __init__(self, vectors, channels):
+        super().__init__()
+        vectors = torch.as_tensor(vectors, dtype=torch.float32)
+        if vectors.shape != (5, 128):
+            raise ValueError(f"Expected five 128-D condition vectors, got {tuple(vectors.shape)}")
+        self.register_buffer("vectors", vectors)
+        self.affine = nn.Linear(128, 2 * channels)
+        nn.init.zeros_(self.affine.weight)
+        nn.init.zeros_(self.affine.bias)
+
+    def forward(self, features):
+        transformed = self.affine(self.vectors)  # [5, 2C]
+        gamma, beta = transformed.chunk(2, dim=1)
+        return [
+            feature * (1 + gamma[i][None, :, None]) + beta[i][None, :, None]
+            for i, feature in enumerate(features)
+        ]
+
+
 # ===========================================================================
 # The model. Read these two forwards. That is the whole graph.
 # ===========================================================================
@@ -790,6 +817,8 @@ class MARTNILMBackbone(nn.Module):
             head.encode_features(z_i)
             for head, z_i in zip(self.appliance_heads, routed_features)
         ]  # A x (B, C, T_out)
+        if hasattr(self, "conditioner"):
+            feats = self.conditioner(feats)
         if self.cross_appliance_distill is not None:
             feats = self.cross_appliance_distill(feats)
         powers, states = [], []
@@ -990,6 +1019,18 @@ def build_mart_nilm(
         mart_nilm_config(arch), num_appliances=num_appliances, output_length=output_length,
         appliance_off_norm=appliance_off_norm, input_channels=int(frontend.out_channels),
     )
+    conditioning = architecture.get("conditioning") or {}
+    mode = conditioning.get("mode", "none")
+    if mode in ("reference", "id"):
+        if num_appliances != 5:
+            raise ValueError("This experiment expects five appliance heads.")
+        vectors = (
+            conditioning["vectors"] if mode == "reference"
+            else torch.eye(5, 128, dtype=torch.float32)
+        )
+        backbone.conditioner = ApplianceConditioning(vectors, backbone.hidden_channels)
+    elif mode != "none":
+        raise ValueError(f"Unknown conditioning mode: {mode}")
     return MARTNILM(backbone=backbone, frontend=frontend)
 
 

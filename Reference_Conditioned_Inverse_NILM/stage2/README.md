@@ -7,7 +7,10 @@ to the source in `martnilm`. Only `main.py` and
 `config/experiment.yaml` set paths for this project.
 
 The CSV data and normalization statistics are read from the original prepared
-five-week UK-DALE/REFIT dataset. The split and appliance order are unchanged.
+`mixed_ukdale_refit_5w_all_house_split` dataset used by the MART-NILM paper
+checkpoint. The split and appliance order are unchanged. The older Stage-2
+configuration pointed to `5w_house_split`, which has eight-week validation and
+test blocks and cannot reproduce the paper checkpoint's metrics.
 The model receives normalized aggregate power `[B, 1024]` and returns power
 and state logits, each `[B, 1024, 5]`.
 
@@ -28,8 +31,12 @@ per-appliance metrics, calibrated state results, and appliance ON-period and
 background-range waveforms. Its default evaluation also covers the two held-out
 house scenarios. Runs are stored under `stage2/runs/`.
 
-`mart_architecture.png` and `mart_architecture.svg` show the implemented
-baseline. `proposed_embedding_architecture.png` and
-`proposed_embedding_architecture.svg` show where the existing Stage 1
-encoder could feed a reference-conditioned extension. That extension has
-not been added to the Stage 2 model.
+For the controlled experiment, `--conditioning reference --reference-bank
+<bank.pt>` uses five frozen Stage-1 event centroids. `--conditioning id` uses
+five fixed orthogonal identity vectors through the same affine layer. Both
+branches have identical trainable parameter counts and start from the same
+zero affine transform. `--conditioning none` is the unchanged baseline.
+
+`mart_architecture.png` and `mart_architecture.svg` show the baseline.
+`proposed_embedding_architecture.png` and
+`proposed_embedding_architecture.svg` show the conditioning location.
