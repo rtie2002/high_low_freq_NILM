@@ -36,7 +36,7 @@ PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
 # Edit these once on the target machine, then run directly without arguments.
 DEFAULT_DATA_DIR = os.path.join(
     PROJECT_ROOT,
-    "multi_appliances_NILM",
+    "martnilm",
     "datasets",
     "ukdale",
     "training",

@@ -128,7 +128,7 @@ machine its child process can be terminated when the SSH session closes. Create
 a PowerShell launcher under `runs\_logs`, then register and start a Windows
 Scheduled Task. The launcher should:
 
-- change to `D:\Raymond\high_low_freq_NILM\multi_appliances_NILM`;
+- change to `D:\Raymond\high_low_freq_NILM\martnilm`;
 - invoke `C:\Users\PC\anaconda3\envs\nilm\python.exe`;
 - redirect standard output and error to distinct files under `runs\_logs`;
 - write the process exit code to an `.exit.txt` file.

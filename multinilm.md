@@ -490,7 +490,7 @@ $$
 
 实现位置：
 
-- `multi_appliances_NILM/data/dataloader.py`，`_background_swap_window()`；
+- `martnilm/data/dataloader.py`，`_background_swap_window()`；
 - 只在 training split 使用；
 - validation 和 test 的 mixing probability 强制为零。
 

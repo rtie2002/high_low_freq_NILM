@@ -11,7 +11,7 @@ Current connection facts:
 - SSH user: `PC`
 - Local key path: `%USERPROFILE%\.ssh\codex_nilm_ed25519`
 - Remote repository: `D:\Raymond\high_low_freq_NILM`
-- Multi-appliance project: `D:\Raymond\high_low_freq_NILM\multi_appliances_NILM`
+- Multi-appliance project: `D:\Raymond\high_low_freq_NILM\martnilm`
 - Required Python: `C:\Users\PC\anaconda3\envs\nilm\python.exe`
 
 Never store a password, private-key contents, access token, or other secret in

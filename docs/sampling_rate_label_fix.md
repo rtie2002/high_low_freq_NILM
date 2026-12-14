@@ -225,7 +225,7 @@ config/preprocess/ukdale.yaml
 Tests were added/updated in:
 
 ```text
-multi_appliances_NILM/tests/test_sequence_integrity.py
+martnilm/tests/test_sequence_integrity.py
 ```
 
 They check:

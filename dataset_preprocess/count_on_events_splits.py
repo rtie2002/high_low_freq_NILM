@@ -42,7 +42,7 @@ def analyze_split(path: Path) -> pd.DataFrame:
 
 
 def main() -> None:
-    base = Path(__file__).resolve().parents[1] / "multi_appliances_NILM" / "datasets" / "ukdale"
+    base = Path(__file__).resolve().parents[1] / "martnilm" / "datasets" / "ukdale"
     splits = {
         "training": base / "training" / "data.csv",
         "validating": base / "validating" / "data.csv",

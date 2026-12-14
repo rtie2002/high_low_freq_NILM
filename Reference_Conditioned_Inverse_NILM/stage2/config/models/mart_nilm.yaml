@@ -1,0 +1,225 @@
+# Validation-selected MART-NILM architecture.
+experiment_id: mart_nilm_paper
+model_name: mart_nilm
+
+data:
+  state_label_source: csv
+
+evaluation:
+  pred_on_source: state_head
+  state_calibration:
+    enabled: true
+    split: validation
+    threshold_grid: [0.05, 0.98, 0.01]
+    # Retain the calibrated hard power mask. A no-mask diagnostic greatly
+    # increased OFF-state leakage and worsened MAE on every evaluation split.
+    apply_to_power: true
+    postprocess:
+      enabled: true
+      # Only microwave duration cleanup improved held-out validation F1.
+      min_on_seconds:
+        microwave: 32
+      merge_gap_seconds:
+        microwave: 24
+
+windowing:
+  # At 8 s/sample, each 1024-sample window spans about 136.5 min.
+  input_window_length: 1024
+  output_window_length: 1024
+  output_alignment: end
+  input_stride: 512
+  eval_stride: 512
+  eval_reconstruction: auto
+  training_targets: auto
+
+fractional:
+  # The controlled sweep rejected all twelve handcrafted channels. The model
+  # now receives only the normalized aggregate power sequence.
+  alphas: []
+  include_raw: true
+  include_delta: false
+  include_abs_delta: false
+  include_local_contrast: false
+  include_rolling_mean: false
+  include_rolling_std: false
+  rolling_windows: []
+  channel_normalize: none
+
+architecture:
+  # Learned features begin directly from one raw aggregate channel.
+  channel_schedule: [32, 64, 128]
+  hidden_channels: 128
+
+  # Retained: removing the parallel stem reduced validation AP and increased
+  # microwave false-event count/false-positive energy.
+  use_multiscale_stem: true
+  detail_kernels: [3, 5, 9]
+  detail_branch_channels: 16
+  stem_kernel_size: 7
+  stage_kernel_size: 5
+  feature_encoder_enabled: true
+
+  # IBN in the early feature extractor improves cross-house robustness while
+  # retaining amplitude-sensitive BatchNorm channels for appliance identity.
+  stem_norm_type: ibn
+  temporal_norm_type: batch
+  head_norm_type: batch
+
+  # Proven early TCN. The dilation-32 extension reduced REFIT fridge F1 and is
+  # removed so this experiment isolates training-label quality.
+  num_blocks: 5
+  kernel_size: 9
+  max_dilation: 16
+  dropout: 0.25
+  temporal_encoder_enabled: true
+
+  # Two local blocks preserve the multi-stage washing-machine waveform better.
+  head_local_layers: 2
+  head_kernel_size: 3
+  head_use_residual: true
+  appliance_decoder_enabled: true
+  task_attention:
+    enabled: true
+    reduction: 4
+
+  gate_mode: soft
+  gate_threshold: 0.5
+
+  cross_appliance:
+    enabled: true
+    mode: relation_attention
+    attention_channels: 16
+    residual_scale: 0.25
+#
+# Retained early supervised objective:
+#   L = L_power + state_term
+#
+#   L_power = sum_i [ MSE_i                                   all samples
+#                   + power_on_weight    * ON_MSE_i           true-ON samples only
+#                   + power_off_weight   * OFF_MSE_i          true-OFF samples only
+#                   + power_delta_weight * DELTA_i            sample-to-sample change
+#                   + power_energy_relative_weight * REL_ENERGY_i ]
+#
+#   L_state = sum_i [ BCE_i                                   ON samples x pos_weight_i
+#                   + state_fp_weight     * FP_i ]            p^2 on true-OFF samples
+#
+#   global_ratio = L_power / L_state
+#   local_ratio_i = clip(L_power_i / L_state_i,
+#                        global_ratio / 3, 3 * global_ratio)
+#   state_term = sum_i lambda_state * L_state_i * stopgrad(local_ratio_i)
+#
+# Each detached ratio partly separates appliance tasks while preventing one
+# rare/low-loss state task from receiving an extreme gradient multiplier.
+# To follow ON/OFF learning, read val_loss_state and val_loss_state_<app> in
+# loss_detail.csv, and val_ap in history.csv.
+#
+# Each term is averaged over the batch, then summed over the 5 appliances.
+# MSE, ON_MSE, OFF_MSE and DELTA use z-scored power (watts / appliance std), so
+# a 1 kW microwave miss (std 111 W) costs far more than a 100 W fridge miss
+# (std 60 W). REL_ENERGY is computed in watts.
+# ---------------------------------------------------------------------------
+loss:
+  # Partly decouple appliance tasks, but stop rare/low-loss tasks from receiving
+  # an extreme state gradient. Each local ratio stays within 1/3--3x of the
+  # batch-global power/state ratio.
+  task_balance: per_appliance_clipped
+  task_balance_ratio_limit: 3.0
+  lambda_state: 0.8
+
+  # BCE weight on ON samples: pos_weight_i = min(N_OFF / N_ON, cap), from the
+  # training split ON rate. OFF samples keep weight 1. Rare appliances reach the cap.
+  pos_weight: auto
+  pos_weight_cap: 12
+
+  # FP_i = mean of p^2 over true-OFF samples: extra push against false ON on top
+  # of BCE. Removing it (0.0) reduced test performance.
+  state_fp_weight: 1.0
+
+  # ON_MSE_i / OFF_MSE_i are means over true-ON / true-OFF samples only. Added on
+  # top of the all-sample MSE so the few ON samples are not drowned out.
+  power_on_weight: 1.0
+  power_off_weight: 0.5
+  # DELTA_i = mean of ((y_hat[t] - y_hat[t-1]) - (y[t] - y[t-1]))^2. With
+  # power_delta_on_only it only counts pairs where either sample is truly ON,
+  # i.e. ON edges and the shape inside ON periods.
+  power_delta_weight: 0.15
+  power_delta_on_only: true
+  # REL_ENERGY_i = mean over windows of |sum_t P_hat - sum_t P| / (sum_t P + T * floor),
+  # in watts, with floor = energy_floor_watts per sample. The floor avoids division
+  # by zero and still charges false power in all-OFF windows. It checks window
+  # totals, not timing.
+  power_energy_relative_weight: 0.25
+  energy_floor_watts: 10
+
+training:
+  batch_size: 64
+  epochs: 150
+  learning_rate: 0.0001
+  weight_decay: 0.0001
+  num_workers: 0
+  train_shuffle: true
+  gradient_clip: 1.0
+
+  # Early 50:50 augmentation: each target appliance and residual background
+  # are drawn independently. Validation and test stay fully recorded/real.
+  random_mix:
+    enabled: true
+    mode: full
+    prob: 0.5
+    # Preserve the original additive full mix, but make its sampling useful:
+    # every synthetic window contains one real ON appliance window, while the
+    # residual background is drawn uniformly from the non-empty power ranges.
+    # This tests event/background coverage without changing the architecture,
+    # loss, real-data half, validation split, or evaluation pipeline.
+    focal_event_sampling:
+      enabled: true
+      # Apply this to every synthetic window. The controlled p=0.25 ablation
+      # reduced the validation AP and lost part of the fridge-FPR improvement.
+      prob: 1.0
+      background_bins_watts: [0, 100, 200, 400, 800]
+    # Disabled after the full 2x2 cross-house audit. Jitter slightly changed
+    # validation MAE but reduced validation F1/AP and was not consistently
+    # better across REFIT 20 and UK-DALE 2.
+    alignment_jitter:
+      enabled: false
+      source_dataset: all
+      appliance: microwave
+      offsets_samples: [0, 1, 2]
+      probabilities: [0.50, 0.25, 0.25]
+
+  use_amp: false
+  amp_dtype: bf16
+  cudnn_benchmark: true
+  tf32: true
+
+  # AP evaluates state ranking without the arbitrary 0.5 training threshold.
+  # Both terms are dimensionless and receive an equal unit-for-unit tradeoff:
+  # score = normalized validation MAE + (1 - macro validation AP), lower is better.
+  checkpoint_monitor: val_mae_plus_one_minus_ap
+  checkpoint_mae_space: normalized
+  early_stop_patience: 55
+  early_stop_min_epochs: 100
+
+  scheduler: reduce_on_plateau
+  lr_scheduler:
+    type: reduce_on_plateau
+    monitor: val_mae_plus_one_minus_ap
+    patience: 12
+    factor: 0.5
+    min_lr: 0.00001
+
+  plots:
+    plot_mode: end
+    # Intermediate waveform rendering is CPU-heavy and blocks the GPU. Keep a
+    # single end-of-training snapshot; the selected best checkpoint is always
+    # evaluated again after training.
+    plot_interval: 50
+    plot_on_periods: 5
+    plot_max_batches: 16
+    waveform_figsize: 5.5
+    waveform_dpi: 300
+    waveform_dynamic_figsize: true
+    on_period_margin_min: 40
+    on_period_margin_frac: 0.08
+    waveform_context_scale: 10
+    comparison_dpi: 300

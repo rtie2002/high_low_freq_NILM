@@ -31,7 +31,7 @@
 **Original research/data and NILM baseline repository (read-only):**
 
 ```text
-C:\Users\Raymond Tie\Desktop\PhD\Code\multi-domain NILM\high_low_freq_NILM\multi_appliances_NILM
+C:\Users\Raymond Tie\Desktop\PhD\Code\multi-domain NILM\high_low_freq_NILM\martnilm
 ```
 
 **New research repository:**

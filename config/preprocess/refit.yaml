@@ -12,7 +12,7 @@
 paths:
   data_dir: "dataset_preprocess/REFIT"
   # Exported multi-appliance CSVs (same folder the trainer reads under datasets/refit/)
-  save_path: "multi_appliances_NILM/datasets/refit"
+  save_path: "martnilm/datasets/refit"
   house_filename: "House_{house}.csv"
 
 global_params:

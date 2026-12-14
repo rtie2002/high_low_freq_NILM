@@ -20,7 +20,7 @@
 /feature_selection/dataset
 /feature_selection/extratrees_nilm/__pycache__
 /feature_selection
-/multi_appliances_NILM/datasets/ukdale
+/martnilm/datasets/ukdale
 *.txt
 /tmp
 *.bkp

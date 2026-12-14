@@ -21,16 +21,16 @@
   },
   "sources": {
     "ukdale_house2": {
-      "unetnilm": "C:\\Users\\Raymond Tie\\Desktop\\PhD\\Code\\multi-domain NILM\\high_low_freq_NILM\\multi_appliances_NILM\\runs\\paper_5w\\waveform_comparison\\unetnilm\\test\\ukdale_house2\\predictions.npz",
-      "mat_nilm": "C:\\Users\\Raymond Tie\\Desktop\\PhD\\Code\\multi-domain NILM\\high_low_freq_NILM\\multi_appliances_NILM\\runs\\paper_5w\\waveform_comparison\\mat_nilm\\test\\ukdale_house2\\predictions.npz",
-      "multi_task": "C:\\Users\\Raymond Tie\\Desktop\\PhD\\Code\\multi-domain NILM\\high_low_freq_NILM\\multi_appliances_NILM\\runs\\paper_5w\\waveform_comparison\\multi_task\\test\\ukdale_house2\\predictions.npz",
-      "mart_nilm": "C:\\Users\\Raymond Tie\\Desktop\\PhD\\Code\\multi-domain NILM\\high_low_freq_NILM\\multi_appliances_NILM\\runs\\paper_5w\\waveform_comparison\\mart_nilm\\test\\ukdale_house2\\predictions.npz"
+      "unetnilm": "C:\\Users\\Raymond Tie\\Desktop\\PhD\\Code\\multi-domain NILM\\high_low_freq_NILM\\martnilm\\runs\\paper_5w\\waveform_comparison\\unetnilm\\test\\ukdale_house2\\predictions.npz",
+      "mat_nilm": "C:\\Users\\Raymond Tie\\Desktop\\PhD\\Code\\multi-domain NILM\\high_low_freq_NILM\\martnilm\\runs\\paper_5w\\waveform_comparison\\mat_nilm\\test\\ukdale_house2\\predictions.npz",
+      "multi_task": "C:\\Users\\Raymond Tie\\Desktop\\PhD\\Code\\multi-domain NILM\\high_low_freq_NILM\\martnilm\\runs\\paper_5w\\waveform_comparison\\multi_task\\test\\ukdale_house2\\predictions.npz",
+      "mart_nilm": "C:\\Users\\Raymond Tie\\Desktop\\PhD\\Code\\multi-domain NILM\\high_low_freq_NILM\\martnilm\\runs\\paper_5w\\waveform_comparison\\mart_nilm\\test\\ukdale_house2\\predictions.npz"
     },
     "refit_house20": {
-      "unetnilm": "C:\\Users\\Raymond Tie\\Desktop\\PhD\\Code\\multi-domain NILM\\high_low_freq_NILM\\multi_appliances_NILM\\runs\\paper_5w\\waveform_comparison\\unetnilm\\test\\refit_house20\\predictions.npz",
-      "mat_nilm": "C:\\Users\\Raymond Tie\\Desktop\\PhD\\Code\\multi-domain NILM\\high_low_freq_NILM\\multi_appliances_NILM\\runs\\paper_5w\\waveform_comparison\\mat_nilm\\test\\refit_house20\\predictions.npz",
-      "multi_task": "C:\\Users\\Raymond Tie\\Desktop\\PhD\\Code\\multi-domain NILM\\high_low_freq_NILM\\multi_appliances_NILM\\runs\\paper_5w\\waveform_comparison\\multi_task\\test\\refit_house20\\predictions.npz",
-      "mart_nilm": "C:\\Users\\Raymond Tie\\Desktop\\PhD\\Code\\multi-domain NILM\\high_low_freq_NILM\\multi_appliances_NILM\\runs\\paper_5w\\waveform_comparison\\mart_nilm\\test\\refit_house20\\predictions.npz"
+      "unetnilm": "C:\\Users\\Raymond Tie\\Desktop\\PhD\\Code\\multi-domain NILM\\high_low_freq_NILM\\martnilm\\runs\\paper_5w\\waveform_comparison\\unetnilm\\test\\refit_house20\\predictions.npz",
+      "mat_nilm": "C:\\Users\\Raymond Tie\\Desktop\\PhD\\Code\\multi-domain NILM\\high_low_freq_NILM\\martnilm\\runs\\paper_5w\\waveform_comparison\\mat_nilm\\test\\refit_house20\\predictions.npz",
+      "multi_task": "C:\\Users\\Raymond Tie\\Desktop\\PhD\\Code\\multi-domain NILM\\high_low_freq_NILM\\martnilm\\runs\\paper_5w\\waveform_comparison\\multi_task\\test\\refit_house20\\predictions.npz",
+      "mart_nilm": "C:\\Users\\Raymond Tie\\Desktop\\PhD\\Code\\multi-domain NILM\\high_low_freq_NILM\\martnilm\\runs\\paper_5w\\waveform_comparison\\mart_nilm\\test\\refit_house20\\predictions.npz"
     }
   },
   "intervals": {

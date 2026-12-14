@@ -121,12 +121,12 @@ def main() -> None:
     parser.add_argument(
         "--ukdale-dir",
         type=Path,
-        default=project_root / "multi_appliances_NILM" / "datasets" / "ukdale",
+        default=project_root / "martnilm" / "datasets" / "ukdale",
     )
     parser.add_argument(
         "--refit-dir",
         type=Path,
-        default=project_root / "multi_appliances_NILM" / "datasets" / "refit",
+        default=project_root / "martnilm" / "datasets" / "refit",
     )
     parser.add_argument(
         "--ukdale-config",

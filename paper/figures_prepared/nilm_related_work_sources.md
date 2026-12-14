@@ -75,4 +75,4 @@ gradient-norm equalization. https://proceedings.mlr.press/v80/chen18a.html.
 
 The former protocol comparison table has been removed from the manuscript at
 the author's request. Its detailed audit remains in
-`multi_appliances_NILM/docs/multi_appliance_literature_positioning.md`.
+`martnilm/docs/multi_appliance_literature_positioning.md`.

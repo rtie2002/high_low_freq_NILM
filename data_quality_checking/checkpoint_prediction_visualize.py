@@ -11,7 +11,7 @@ Examples:
     python data_quality_checking/checkpoint_prediction_visualize.py
 
     python data_quality_checking/checkpoint_prediction_visualize.py ^
-      --checkpoint "multi_appliances_NILM/runs/mixed_ukdale_refit_3w (domain adaptation)/multinilm_fractional/best.pt"
+      --checkpoint "martnilm/runs/mixed_ukdale_refit_3w (domain adaptation)/multinilm_fractional/best.pt"
 
     python data_quality_checking/checkpoint_prediction_visualize.py --split validation
 """
@@ -33,7 +33,7 @@ import torch.nn as nn
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = SCRIPT_DIR.parent
-NILM_ROOT = PROJECT_ROOT / "multi_appliances_NILM"
+NILM_ROOT = PROJECT_ROOT / "martnilm"
 if str(NILM_ROOT) not in sys.path:
     sys.path.insert(0, str(NILM_ROOT))
 
@@ -342,7 +342,7 @@ def choose_checkpoint(default_run_dir: Path) -> Path:
         candidates = [default_best] + [p for p in candidates if p != default_best]
 
     if not candidates:
-        raw = input("No best.pt found under multi_appliances_NILM/runs. Enter checkpoint path: ").strip().strip('"')
+        raw = input("No best.pt found under martnilm/runs. Enter checkpoint path: ").strip().strip('"')
         path = Path(raw)
         if not path.is_absolute():
             path = PROJECT_ROOT / path

@@ -11,8 +11,8 @@ Quick run (prompts for checkpoint path):
 Or with overrides:
   python data_quality_checking/paper_prediction_waveform_viewer.py ^
     --checkpoint path/to/best.pt ^
-    --experiment multi_appliances_NILM/config/experiment_mixed_ukdale_refit_3w.yaml ^
-    --model-config multi_appliances_NILM/config/models/multinilm_fractional_relational.yaml ^
+    --experiment martnilm/config/experiment_mixed_ukdale_refit_3w.yaml ^
+    --model-config martnilm/config/models/multinilm_fractional_relational.yaml ^
     --split test
 """
 
@@ -51,10 +51,10 @@ from matplotlib.widgets import Button, RadioButtons, Slider, TextBox
 SCRIPT_DIR = Path(__file__).resolve().parent
 
 def _package_root(start: Path) -> Path:
-    for candidate in (start, start.parent, start.parent / "multi_appliances_NILM"):
+    for candidate in (start, start.parent, start.parent / "martnilm"):
         if (candidate / "main.py").is_file() and (candidate / "config").is_dir():
             return candidate
-    return start.parent / "multi_appliances_NILM"
+    return start.parent / "martnilm"
 
 ROOT = _package_root(SCRIPT_DIR)
 PROJECT_DIR = ROOT.parent
