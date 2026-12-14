@@ -24,11 +24,12 @@ def run_step(name: str, *arguments: str) -> None:
 def default_data_path() -> Path:
     """Find the prepared five-week dataset in common local/remote layouts."""
     candidates = [
-        PROJECT.parent / "martnilm" / "datasets" / "mixed_ukdale_refit_5w_all_house_split",
         PROJECT.parent / "multi_appliances_NILM" / "datasets" / "mixed_ukdale_refit_5w_all_house_split",
+        PROJECT.parent / "martnilm" / "datasets" / "mixed_ukdale_refit_5w_all_house_split",
         Path(r"D:\Raymond\high_low_freq_NILM\multi_appliances_NILM\datasets\mixed_ukdale_refit_5w_all_house_split"),
     ]
-    return next((path for path in candidates if path.is_dir()), candidates[0])
+    required_csv = Path("training") / "multi_appliance_training.csv"
+    return next((path for path in candidates if (path / required_csv).is_file()), candidates[0])
 
 
 def newest_stage1_checkpoint() -> Path:
@@ -44,11 +45,13 @@ def newest_stage1_checkpoint() -> Path:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data-path", type=Path, default=default_data_path())
+    parser.add_argument("--data-path", type=Path)
     parser.add_argument("--conditioning", choices=("reference", "none", "id"), default="reference")
     parser.add_argument("--seed", type=int, default=2026)
     parser.add_argument("--epochs", type=int, default=150)
     args = parser.parse_args()
+    if args.data_path is None:
+        args.data_path = default_data_path()
 
     if not args.data_path.is_dir():
         raise FileNotFoundError(
