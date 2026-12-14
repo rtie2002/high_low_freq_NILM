@@ -32,24 +32,18 @@ def default_data_path() -> Path:
     return next((path for path in candidates if (path / required_csv).is_file()), candidates[0])
 
 
-def newest_stage1_checkpoint() -> Path:
-    checkpoints = sorted(
-        (PROJECT / "results" / "stage1").rglob("best.pt"),
-        key=lambda path: path.stat().st_mtime,
-        reverse=True,
-    )
-    if not checkpoints:
-        raise FileNotFoundError("Stage 1 finished without creating results/stage1/**/best.pt")
-    return checkpoints[0]
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-path", type=Path)
     parser.add_argument("--conditioning", choices=("reference", "none", "id"), default="reference")
     parser.add_argument("--seed", type=int, default=2026)
     parser.add_argument("--epochs", type=int, default=150)
+    parser.add_argument("--report-only", type=Path, help="Export PNGs from an existing Stage-2 run; no training.")
     args = parser.parse_args()
+    if args.report_only is not None:
+        run_step("Export existing results", str(STAGE2 / "main.py"),
+                 "--mode", "report", "--run-dir", str(args.report_only.resolve()))
+        return
     if args.data_path is None:
         args.data_path = default_data_path()
 
@@ -61,12 +55,17 @@ def main() -> None:
 
     # Stage 1 is required only for reference conditioning. The baseline and
     # ID control do not use a Stage-1 encoder or reference bank.
-    bank = STAGE2 / "runs" / "fixed_reference_bank.pt"
+    experiment_dir = PROJECT / "results" / f"pipeline_{datetime.now():%Y%m%d_%H%M%S_%f}_{args.conditioning}"
+    experiment_dir.mkdir(parents=True)
+    stage1_dir = experiment_dir / "stage1"
+    run_dir = experiment_dir / "stage2"
+    bank = experiment_dir / "reference_bank.pt"
+    print(f"Experiment folder: {experiment_dir}", flush=True)
     if args.conditioning == "reference":
         run_step("Stage 1 data check", str(STAGE1 / "training.py"), "--check-data-only")
-        run_step("Stage 1 training", str(STAGE1 / "training.py"))
+        run_step("Stage 1 training", str(STAGE1 / "training.py"), "--run-dir", str(stage1_dir))
 
-        checkpoint = newest_stage1_checkpoint()
+        checkpoint = stage1_dir / "best.pt"
         print(f"Stage 1 checkpoint: {checkpoint}")
         run_step(
             "Stage 1 validation",
@@ -86,7 +85,6 @@ def main() -> None:
             "--output", str(bank),
         )
 
-    run_dir = STAGE2 / "runs" / f"pipeline_{datetime.now():%Y%m%d_%H%M%S}_{args.conditioning}"
     train_args = [
         str(STAGE2 / "main.py"),
         "--mode", "train_evaluate",
@@ -110,13 +108,13 @@ def main() -> None:
         "--data-path", str(args.data_path),
         "--run-dir", str(run_dir),
         "--checkpoint", str(checkpoint),
-        "--eval-splits", "validation", "refit_house20", "ukdale_house2",
+        "--eval-splits", "refit_house20", "ukdale_house2",
     ]
     if args.conditioning == "reference":
         evaluation_args += ["--reference-bank", str(bank)]
     run_step("Stage 2 final evaluation", *evaluation_args)
 
-    print(f"\nCompleted pipeline. Results: {run_dir}")
+    print(f"\nCompleted pipeline. Results: {experiment_dir}")
 
 
 if __name__ == "__main__":

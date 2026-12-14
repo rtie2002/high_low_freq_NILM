@@ -1,5 +1,22 @@
 # Reference-conditioned MART-NILM experiment log
 
+## 2026-12-14: unified pipeline outputs and missing figures
+
+- Full runs now use `results/pipeline_<timestamp>_<mode>/stage1` and `stage2`
+  under one parent. The bank is stored in that parent; the Stage-1 checkpoint
+  is passed by its exact path, rather than selected by modification time.
+- The full pipeline's `--skip-training-plots` previously suppressed the
+  monitor's final loss curves as well as intermediate waveform snapshots.
+  Final loss/validation curves are now exported even with that flag.
+- Every final evaluation saves a PNG table next to its metrics CSV, with all
+  appliance rows and the original overall row. Rendering does not recompute
+  or change metric values. Validation curves use `validation_metric_curves.png`
+  so they cannot overwrite the table `validation_metrics.png`.
+- `main.py --report-only <stage2-run>` regenerates figures from saved CSVs;
+  no training, threshold calibration, or model inference is performed.
+- The final test call no longer repeats validation inference: the selected
+  checkpoint's validation results and calibration already exist.
+
 ## 2026-12-14: baseline audit and controlled design
 
 - The remote repository has unrelated modified and untracked files. A separate

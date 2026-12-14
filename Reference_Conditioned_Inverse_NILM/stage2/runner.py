@@ -66,6 +66,7 @@ from evaluation.plots import (
     dataset_on_labels_for_bundle,
     save_appliance_on_waveforms,
     save_background_range_waveforms,
+    save_metrics_figure,
 )
 from evaluation.run_summary import (
     build_cost_record,
@@ -1942,6 +1943,9 @@ def evaluate_model(
         else result_dir / "metrics.csv"
     )
     save_result_table(metrics, metrics_path)
+    save_metrics_figure(metrics, metrics_path.with_suffix(".png"),
+                        title=f"{adapter.name} — {split}",
+                        dpi=int(adapter.model_cfg.get("training", {}).get("plots", {}).get("comparison_dpi", 300)))
     background_metrics = None
     background_metrics_path = metrics_path.with_name(
         metrics_path.name.replace("metrics.csv", "background_fpr.csv")

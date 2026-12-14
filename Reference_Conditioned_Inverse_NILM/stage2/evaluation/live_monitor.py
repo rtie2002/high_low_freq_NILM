@@ -678,8 +678,6 @@ class LiveTrainingMonitor:
         Always runs at training end — including early stop — so curves are not
         left stale when the last epoch falls between ``plot_interval`` ticks.
         """
-        if self.plot_cfg.get("enabled") is False:
-            return
         if not self.history_path.exists():
             return
         epoch = int(last_epoch if last_epoch is not None else best_epoch or 0)
@@ -695,7 +693,7 @@ class LiveTrainingMonitor:
         )
         plot_validation_metrics(
             self.history_path,
-            self.run_dir / "validation_metrics.png",
+            self.run_dir / "validation_metric_curves.png",
             title=f"{self.model_name} validation metrics",
             best_epoch=best_epoch,
             figsize=figsize,

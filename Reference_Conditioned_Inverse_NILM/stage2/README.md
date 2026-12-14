@@ -37,6 +37,40 @@ python ..\main.py
 Pass `--data-path` when the prepared aggregate dataset is outside the default
 local or training-machine paths.
 
+The full pipeline now saves both stages under one experiment folder:
+
+```text
+results/pipeline_<timestamp>_reference/
+├── stage1/
+│   ├── best.pt
+│   ├── training_history.csv
+│   ├── loss_curve.png
+│   └── embedding_validation.png / embedding_test.png
+├── reference_bank.pt
+└── stage2/
+    ├── best.pt
+    ├── history.csv / loss_detail.csv
+    ├── training_loss.png / loss_components.png
+    ├── validation_metrics.csv / validation_metrics.png
+    ├── test/refit_house20/metrics.csv / metrics.png
+    ├── test/ukdale_house2/metrics.csv / metrics.png
+    └── waveforms/<split>/evaluate/<appliance>/...
+```
+
+`validation_metrics.png` is the per-appliance results table;
+`live_validation_metrics.png` contains the validation metric curves.
+`--skip-training-plots` disables expensive epoch waveform snapshots; final
+loss curves, result tables and final evaluation waveforms are still saved.
+Historical runs stay at their original paths. To regenerate PNGs from saved
+CSV files without training, run from this directory:
+
+```powershell
+python main.py --mode report --run-dir 'D:\path\to\existing\stage2_run'
+```
+
+The project-level entry also supports
+`python main.py --report-only 'D:\path\to\existing\stage2_run'`.
+
 The original runner selects the best checkpoint from validation, then saves
 per-appliance metrics, calibrated state results, and appliance ON-period and
 background-range waveforms. Its default evaluation also covers the two held-out

@@ -21,6 +21,81 @@ from evaluation.output_format import save_result_table
 WAVEFORM_DPI = 300
 
 
+def save_metrics_figure(metrics: pd.DataFrame, output_path: Path, *, title: str, dpi: int = 300) -> Path:
+    """Render the existing evaluator's values; do not recalculate metrics.
+
+    Keep the original overall row: its reduction depends on the metric.
+    SAE is the original evaluator's period-based power error, in watts.
+    """
+    columns = {
+        "appliance": "Appliance", "mae": "MAE\n(W)", "on_mae": "ON MAE\n(W)",
+        "off_mae": "OFF MAE\n(W)", "sae": "SAE\n(W)",
+        "precision": "Precision", "recall": "Recall", "f1": "F1", "average_precision": "AP",
+        "false_positive_rate": "FPR", "energy_ratio": "Energy\nratio",
+    }
+    selected = [key for key in columns if key in metrics]
+    cells = []
+    for _, row in metrics.iterrows():
+        cells.append([
+            str(row[key]) if key == "appliance" else
+            ("—" if pd.isna(row[key]) else f"{float(row[key]):.3f}")
+            for key in selected
+        ])
+    fig, ax = plt.subplots(figsize=(18, 2.2 + .48 * len(metrics)))
+    ax.axis("off")
+    ax.set_title(title, fontsize=17, fontweight="bold", pad=20)
+    table = ax.table(cellText=cells, colLabels=[columns[key] for key in selected],
+                     colWidths=[.17] + [.83 / (len(selected) - 1)] * (len(selected) - 1),
+                     cellLoc="center", bbox=[0, .13, 1, .77])
+    table.auto_set_font_size(False)
+    table.set_fontsize(11)
+    for (r, c), cell in table.get_celld().items():
+        cell.set_edgecolor("white")
+        if r == 0:
+            cell.set_facecolor("#263746")
+            cell.set_text_props(color="white", weight="bold")
+        else:
+            overall = str(metrics.iloc[r - 1]["appliance"]) == "overall"
+            cell.set_facecolor("#dceaf4" if overall else ("#eef2f5" if r % 2 else "#fafbfc"))
+            if overall:
+                cell.set_text_props(weight="bold")
+    fig.text(.03, .04, "Values copied from the adjacent CSV. Overall aggregation follows the original MART-NILM evaluator.", fontsize=10)
+    fig.tight_layout(rect=(0, .08, 1, 1))
+    output_path = _ensure_parent(output_path)
+    fig.savefig(output_path, dpi=dpi, bbox_inches="tight", facecolor="white")
+    plt.close(fig)
+    return output_path
+
+
+def export_run_figures(run_dir: Path) -> None:
+    """Rebuild final figures from saved CSVs, without model inference or training."""
+    run_dir = Path(run_dir)
+    best_epoch = None
+    timing = run_dir / "training_time.json"
+    if timing.is_file():
+        best_epoch = json.loads(timing.read_text(encoding="utf-8")).get("best_epoch")
+    if (run_dir / "history.csv").is_file():
+        plot_training_history(run_dir / "history.csv", run_dir / "training_loss.png",
+                              best_epoch=best_epoch, dpi=300)
+        plot_validation_metrics(run_dir / "history.csv", run_dir / "validation_metric_curves.png",
+                                best_epoch=best_epoch, dpi=300)
+    if (run_dir / "loss_detail.csv").is_file():
+        plot_loss_components(run_dir / "loss_detail.csv", run_dir / "loss_components.png", dpi=300)
+    # Include the old controlled-results export layout as well as real run folders.
+    paths = list(run_dir.glob("*metrics.csv")) + list((run_dir / "metrics").glob("*metrics.csv"))
+    paths += list((run_dir / "test").glob("*/*metrics.csv"))
+    for path in paths:
+        frame = pd.read_csv(path)
+        split = str(frame["split"].iloc[0]) if "split" in frame else path.stem
+        save_metrics_figure(frame, path.with_suffix(".png"), title=f"{run_dir.name} — {split}")
+        print(f"Metrics figure: {path.with_suffix('.png')}")
+    validation = run_dir / "validation_metrics.csv"
+    for path in (run_dir / "test").glob("*/metrics.csv"):
+        if validation.is_file():
+            save_val_test_comparison_figure(validation, path, path.parent / "validation_test_comparison.png",
+                                            section_names=("Validation", path.parent.name), dpi=300)
+
+
 def _ensure_parent(path: str | Path) -> Path:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)

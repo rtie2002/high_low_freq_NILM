@@ -11,6 +11,7 @@ import torch
 from config import load_single_config, merge_configs
 from data.dataloader import resolve_test_scenarios
 from evaluation.run_summary import print_run_cost_summary, print_val_test_comparison
+from evaluation.plots import export_run_figures
 from model.MARTNILM import MARTNILMAdapter
 from runner import evaluate_model, train_model
 
@@ -20,7 +21,7 @@ CONFIG = ROOT / "config" / "config.yaml"
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=("train", "evaluate", "train_evaluate"), default="train_evaluate")
+    parser.add_argument("--mode", choices=("train", "evaluate", "train_evaluate", "report"), default="train_evaluate")
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--run-dir", type=Path)
     parser.add_argument("--data-path", type=Path)
@@ -32,6 +33,12 @@ def main():
     parser.add_argument("--skip-training-plots", action="store_true",
                         help="Save waveforms during final evaluation only.")
     args = parser.parse_args()
+
+    if args.mode == "report":
+        if args.run_dir is None:
+            parser.error("--mode report requires --run-dir")
+        export_run_figures(args.run_dir)
+        return
 
     experiment, model_config = load_single_config(CONFIG)
     if args.skip_training_plots:
@@ -71,6 +78,7 @@ def main():
         tests = [s for s in splits if s in resolve_test_scenarios(experiment)]
         if "validation" in splits and tests:
             print_val_test_comparison(run_dir, test_scenarios=tests)
+        export_run_figures(run_dir)
         print_run_cost_summary(run_dir)
 
 

@@ -215,6 +215,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--smoke", action="store_true", help="Run one train and one validation batch.")
     parser.add_argument("--check-data-only", action="store_true", help="Read data and print counts.")
+    parser.add_argument("--run-dir", type=Path, help="Save this run's checkpoint and figures here.")
     args = parser.parse_args()
     check_data_only = CHECK_DATA_ONLY or args.check_data_only
 
@@ -350,12 +351,12 @@ def main():
     # Give each full run its own directory. A smoke test skips checkpoint saving.
     checkpoint = None
     if not args.smoke:
-        run_dir = RESULTS_ROOT / EXPERIMENT_NAME
+        run_dir = args.run_dir or RESULTS_ROOT / EXPERIMENT_NAME
         run_number = 2
-        while run_dir.exists():
+        while args.run_dir is None and run_dir.exists():
             run_dir = RESULTS_ROOT / f"{EXPERIMENT_NAME} ({run_number})"
             run_number += 1
-        run_dir.mkdir(parents=True)
+        run_dir.mkdir(parents=True, exist_ok=args.run_dir is not None)
         checkpoint = run_dir / "best.pt"
         print(f"Checkpoint: {checkpoint}", flush=True)
 
