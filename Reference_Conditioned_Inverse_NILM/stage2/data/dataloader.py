@@ -34,7 +34,7 @@ def resolve_state_thresholds_watts(
     experiment_cfg: dict[str, Any],
     appliances: list[str],
 ) -> np.ndarray:
-    """Per-appliance ON thresholds from the selected experiment yaml only."""
+    """Per-appliance ON thresholds from config.yaml's experiment section."""
     per_app = experiment_cfg.get("evaluation", {}).get("on_thresholds_watts")
     if not isinstance(per_app, dict) or not per_app:
         raise ValueError(
@@ -614,7 +614,7 @@ def resolve_mains_column(experiment_cfg: dict[str, Any]) -> str:
     """Aggregate-power column belongs to the dataset experiment config."""
     if mains_col := experiment_cfg.get("csv", {}).get("mains_column"):
         return str(mains_col)
-    raise ValueError("Set csv.mains_column in the experiment yaml")
+    raise ValueError("Set csv.mains_column in config.yaml under experiment")
 
 
 @dataclass

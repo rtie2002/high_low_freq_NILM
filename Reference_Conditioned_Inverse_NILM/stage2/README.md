@@ -2,9 +2,10 @@
 
 This folder contains a standalone copy of the original MART-NILM data loader,
 training loop, evaluation metrics, waveform plots, model, loss, and selected
-configuration. The 14 copied Python and YAML files are byte-for-byte identical
-to the source in `martnilm`. Only `main.py` and
-`config/experiment.yaml` set paths for this project.
+configuration. The Stage-2 run now has one configuration file:
+`config/config.yaml`. It contains both the dataset/evaluation section
+(`experiment:`) and the MART-NILM model/training section. There is no separate
+model YAML to keep synchronized.
 
 The CSV data and normalization statistics are read from the original prepared
 `mixed_ukdale_refit_5w_all_house_split` dataset used by the MART-NILM paper

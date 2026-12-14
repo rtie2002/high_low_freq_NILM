@@ -39,8 +39,33 @@ def load_model_config(path: str | Path) -> dict[str, Any]:
     return load_yaml(path)
 
 
+def load_single_config(path: str | Path) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Load the single Stage-2 YAML and return dataset and model settings.
+
+    The file keeps model settings at the top level and stores dataset settings
+    under ``experiment``.  This avoids maintaining two files with overlapping
+    evaluation and seed options while preserving the runner's existing config
+    dictionaries.
+    """
+    config_path = Path(path).resolve()
+    raw = load_yaml(config_path)
+    experiment = raw.pop("experiment", None)
+    if not isinstance(experiment, dict):
+        raise ValueError("Stage-2 config.yaml must contain an experiment mapping")
+    model_config = raw
+    if normalization_file := experiment.get("normalization_file"):
+        stats_path = Path(normalization_file)
+        if not stats_path.is_absolute():
+            stats_path = config_path.parent / stats_path
+        if not stats_path.is_file():
+            raise FileNotFoundError(f"Normalization statistics not found: {stats_path}")
+        with stats_path.open(encoding="utf-8") as file:
+            experiment["normalization"] = json.load(file)
+    return experiment, model_config
+
+
 def model_name_from_config(model_cfg: dict[str, Any]) -> str:
-    """Read model id from config/models/*.yaml (top-level model_name)."""
+    """Read the model id from the model section of config.yaml."""
     if name := model_cfg.get("model_name"):
         return str(name)
     if nested := model_cfg.get("model", {}).get("name"):
@@ -198,14 +223,15 @@ def resolve_experiment_id(experiment: dict[str, Any], model_cfg: dict[str, Any])
     """Run-folder name under ``runs/<experiment_id>/<model_name>/``.
 
     Split of responsibilities:
-      - ``config/experiment_*.yaml`` → data only (``dataset_id``, CSVs, norms)
-      - ``config/models/*.yaml`` → training setup; set ``experiment_id`` here
+      - ``experiment:`` in config.yaml → data, CSVs, normalization and metrics
+      - the remaining top level → model and training setup
 
     Example::
 
-        # experiment_ukdale.yaml
-        dataset_id: ukdale
-        # mart_nilm.yaml
+        # config.yaml
+        experiment:
+          dataset_id: ukdale
+        # model settings remain at the top level
         experiment_id: ukdale(20wk source, no DA)
         # -> runs/ukdale(20wk source, no DA)/mart_nilm/
 
@@ -221,7 +247,7 @@ def resolve_experiment_id(experiment: dict[str, Any], model_cfg: dict[str, Any])
     if not base:
         raise ValueError(
             "Set experiment_id in the model yaml (run folder name), "
-            "or dataset_id in the experiment yaml."
+            "or dataset_id in the experiment section of config.yaml."
         )
     base = str(base).strip()
     tag = model_cfg.get("run_tag")

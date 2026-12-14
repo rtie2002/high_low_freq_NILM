@@ -8,15 +8,14 @@ from pathlib import Path
 
 import torch
 
-from config import load_experiment, load_model_config, merge_configs
+from config import load_single_config, merge_configs
 from data.dataloader import resolve_test_scenarios
 from evaluation.run_summary import print_run_cost_summary, print_val_test_comparison
 from model.MARTNILM import MARTNILMAdapter
 from runner import evaluate_model, train_model
 
 ROOT = Path(__file__).resolve().parent
-EXPERIMENT = ROOT / "config" / "experiment.yaml"
-MODEL_CONFIG = ROOT / "config" / "models" / "mart_nilm.yaml"
+CONFIG = ROOT / "config" / "config.yaml"
 
 
 def main():
@@ -34,8 +33,7 @@ def main():
                         help="Save waveforms during final evaluation only.")
     args = parser.parse_args()
 
-    experiment = load_experiment(EXPERIMENT)
-    model_config = load_model_config(MODEL_CONFIG)
+    experiment, model_config = load_single_config(CONFIG)
     if args.skip_training_plots:
         model_config["training"]["plots"]["enabled"] = False
     conditioning = {"mode": args.conditioning}

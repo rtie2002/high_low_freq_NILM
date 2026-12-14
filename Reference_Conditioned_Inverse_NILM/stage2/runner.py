@@ -137,7 +137,7 @@ def _data_preprocess_note(
     data_cfg = model_cfg.get("data", {})
     lines = [f"mains column: {resolve_mains_column(experiment_cfg)}"]
     if norm := get_normalization_cfg(experiment_cfg):
-        lines.append("preprocess: dataset z-score (experiment yaml)")
+        lines.append("preprocess: dataset z-score (config.yaml experiment section)")
         agg = norm.get("aggregate", {})
         if "mean" in agg and "std" in agg:
             lines.append(f"aggregate stats: mean={agg['mean']}, std={agg['std']}")
@@ -148,7 +148,7 @@ def _data_preprocess_note(
     if str(data_cfg.get("state_label_source", "auto")).lower() == "threshold":
         per_app = resolve_state_thresholds_watts(experiment_cfg, appliance_list(experiment_cfg, model_cfg))
         summary = ", ".join(f"{app}>{int(val)}W" for app, val in zip(appliance_list(experiment_cfg, model_cfg), per_app))
-        lines.append(f"state labels: per-appliance thresholds from experiment yaml ({summary})")
+        lines.append(f"state labels: per-appliance thresholds from config.yaml ({summary})")
     elif str(data_cfg.get("state_label_source", "auto")).lower() == "csv":
         lines.append("state labels: dataset CSV *_on columns")
     return lines
@@ -1142,12 +1142,12 @@ def _resolve_seed(adapter, train_cfg: dict, seed: int | None) -> int:
     Priority:
         1. Explicit --seed from the command line
         2. model training seed (model-specific baseline parity)
-        3. experiment.yaml seed
+        3. config.yaml experiment.seed
     """
     if seed is None:
         seed = train_cfg.get("seed") or adapter.cfg.get("seed")
     if seed is None:
-        raise ValueError("Set seed in experiment yaml, model training config, or pass --seed")
+        raise ValueError("Set seed in config.yaml or pass --seed")
     return int(seed)
 
 
@@ -1231,7 +1231,7 @@ def _compute_scheduler_key(train_cfg: dict, monitor_key: str) -> str:
 
 
 def _state_eval_thresholds(model_cfg: dict, experiment_cfg: dict, appliances: list[str]) -> np.ndarray | None:
-    """Per-appliance ON thresholds from experiment yaml when threshold mode is enabled."""
+    """Per-appliance ON thresholds from config.yaml when enabled."""
     if get_state_label_source(model_cfg) != "threshold":
         return None
     return resolve_state_thresholds_watts(experiment_cfg, appliances)
