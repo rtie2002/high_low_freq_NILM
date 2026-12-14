@@ -1,0 +1,7 @@
+experiment_id,model,split,appliance,mae,sae,f1,macro_f1,micro_f1,precision,recall,balanced_accuracy,average_precision,false_positive_rate,false_negative_rate,false_positive_energy_wh,false_event_count,event_precision,event_recall,event_f1,event_tolerance_seconds,on_mae,off_mae,energy_ratio,on_energy_ratio
+mart_nilm_paper,mart_nilm,ukdale_house2,kettle,3.402,2.728,0.974,0.974,,0.957,0.992,0.996,0.998,0.000,0.008,234.877,2,0.974,1.000,0.987,16.000,363.468,1.287,0.854,0.887
+mart_nilm_paper,mart_nilm,ukdale_house2,fridge,20.438,14.064,0.914,0.914,,0.891,0.939,0.920,0.970,0.099,0.061,2694.976,701,0.374,0.854,0.520,16.000,27.331,14.486,0.707,0.726
+mart_nilm_paper,mart_nilm,ukdale_house2,dishwasher,4.727,2.948,0.763,0.763,,0.618,0.997,0.989,0.965,0.018,0.003,696.619,88,0.017,0.074,0.028,16.000,107.072,1.724,1.029,1.031
+mart_nilm_paper,mart_nilm,ukdale_house2,washingmachine,5.082,3.828,0.943,0.943,,0.914,0.973,0.986,0.988,0.001,0.027,44.849,12,0.091,0.231,0.130,16.000,150.328,3.139,0.638,0.895
+mart_nilm_paper,mart_nilm,ukdale_house2,microwave,3.384,2.865,0.799,0.799,,0.715,0.905,0.952,0.756,0.002,0.095,1556.143,20,0.818,0.907,0.860,16.000,202.047,2.473,1.118,0.905
+mart_nilm_paper,mart_nilm,ukdale_house2,overall,7.407,5.286,0.879,0.879,0.904,0.819,0.961,0.968,0.935,0.024,0.039,5227.464,823,0.455,0.613,0.505,16.000,170.049,4.622,0.869,0.889

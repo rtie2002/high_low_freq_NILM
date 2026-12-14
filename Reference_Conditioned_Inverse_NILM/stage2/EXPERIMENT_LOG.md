@@ -45,10 +45,61 @@
 
 ## Pending results
 
-- Re-evaluate the original baseline checkpoint with the corrected dataset and
-  compare every saved metric to the original run.
-- Build the fixed bank from the Stage-1 remote checkpoint and its matching
-  reference export.
-- Train reference and ID controls with the same seed, dataset, hyperparameters,
-  and checkpoint rule; compare validation first and report held-out houses only
-  after configuration is fixed.
+## Completed controlled run: seed 2026
+
+All three models were evaluated with the corrected five-week all-house data,
+the same Stage-2 metric code, and validation-calibrated state thresholds. The
+reference and ID controls were trained from scratch for 150 epochs, with the
+same seed, 1,405,850 trainable parameters, loss, augmentation, optimizer, and
+validation checkpoint rule. Both jobs exited with code 0. Training time was
+8m 17s each. The reference best epoch was 134; ID best epoch was 122. The
+existing MART-NILM baseline checkpoint has 1,372,826 parameters.
+
+| Split | Model | Macro MAE (W) ↓ | Macro F1 ↑ | Macro AP ↑ |
+| --- | --- | ---: | ---: | ---: |
+| Validation | MART baseline | 18.253 | 0.743 | 0.777 |
+| Validation | Reference | **17.163** | 0.742 | **0.781** |
+| Validation | ID control | 18.266 | **0.746** | 0.778 |
+| REFIT 20 test | MART baseline | 11.133 | 0.697 | 0.742 |
+| REFIT 20 test | Reference | **10.664** | **0.710** | 0.729 |
+| REFIT 20 test | ID control | 11.104 | 0.709 | **0.749** |
+| UK-DALE 2 test | MART baseline | **7.407** | **0.879** | 0.935 |
+| UK-DALE 2 test | Reference | 7.425 | 0.847 | 0.911 |
+| UK-DALE 2 test | ID control | 7.473 | 0.877 | **0.939** |
+
+The reference vectors lower validation MAE versus both controls and improve
+REFIT 20 MAE/F1. They do **not** improve UK-DALE 2: macro F1 falls by 0.032
+versus MART. UK-DALE microwave F1 is 0.691 for reference, 0.799 for MART,
+and 0.814 for ID. Its microwave AP is 0.645 for reference versus 0.756 and
+0.774. Reference microwave ON MAE is also higher on validation (596 W versus
+504 W baseline and 476 W ID) and both test houses (REFIT 562 W versus 411/361;
+UK-DALE 422 W versus 202/181). The MAE gain appears to favor lower OFF power
+error while harming some true ON periods.
+
+Fridge false-positive rates remain high: validation 0.174 for reference,
+REFIT 20 0.400, and UK-DALE 2 0.107. This conditioning does not resolve the
+background-versus-fridge ambiguity. The REFIT 20 background-range plot shows
+long false-ON fridge predictions even while the reference fridge trace is
+OFF. One UK-DALE 2 microwave ON plot shows all three models detecting that
+event, so this example alone does not represent the global F1 difference.
+These are one-seed results; no significance claim is made. The fixed per-class
+centroid may mainly convey identity, which is why the ID control is essential.
+This Stage-2 experiment is direct supervised disaggregation, **not inverse
+optimization**. A stronger next design would use event-specific references
+or query-dependent matching, assessed on validation before another test
+evaluation.
+
+Raw per-appliance metrics and the three matched UK-DALE microwave plots are in
+`experiment_results/controlled_20261214/`. The same directory has matched
+UK-DALE fridge context plots and REFIT 20 long background-range plots for all
+three models. Full checkpoints, histories,
+validation and test predictions, calibration files, metric tables and waveform
+collections remain on the training machine under:
+
+`D:\Raymond\high_low_freq_NILM_reference_experiment\Reference_Conditioned_Inverse_NILM\stage2\runs\`
+
+The reference bank is copied to
+`experiment_results/controlled_20261214/fixed_reference_bank.pt`. Its source
+Stage-1 checkpoint and manifest were checked at bank creation; event IDs,
+houses and manifest hash are in the bank payload. The original remote checkout
+and its unrelated changes were preserved.

@@ -40,3 +40,12 @@ zero affine transform. `--conditioning none` is the unchanged baseline.
 `mart_architecture.png` and `mart_architecture.svg` show the baseline.
 `proposed_embedding_architecture.png` and
 `proposed_embedding_architecture.svg` show the conditioning location.
+
+The completed seed-2026 comparison, per-appliance CSVs, matched waveforms, and
+interpretation are in [EXPERIMENT_LOG.md](EXPERIMENT_LOG.md) and
+`experiment_results/controlled_20261214/`. Full checkpoints and predictions
+are on the training machine under
+`D:\Raymond\high_low_freq_NILM_reference_experiment\Reference_Conditioned_Inverse_NILM\stage2\runs\`.
+The fixed bank can be rebuilt with `stage1/build_reference_bank.py` using the
+matching Stage-1 checkpoint and event manifest; that script checks their hash
+and saves the selected event IDs and houses.

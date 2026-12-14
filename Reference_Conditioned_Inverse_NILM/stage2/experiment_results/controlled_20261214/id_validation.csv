@@ -1,0 +1,7 @@
+experiment_id,model,split,appliance,mae,sae,f1,macro_f1,micro_f1,precision,recall,balanced_accuracy,average_precision,false_positive_rate,false_negative_rate,false_positive_energy_wh,false_event_count,event_precision,event_recall,event_f1,event_tolerance_seconds,on_mae,off_mae,energy_ratio,on_energy_ratio
+mart_nilm_paper,mart_nilm,validation,kettle,9.324,4.370,0.867,0.867,,0.880,0.854,0.926,0.920,0.002,0.146,2059.648,31,0.717,0.731,0.724,16.000,482.266,2.805,0.970,0.896
+mart_nilm_paper,mart_nilm,validation,fridge,21.321,11.489,0.829,0.829,,0.763,0.908,0.864,0.906,0.180,0.092,4812.219,1685,0.112,0.659,0.192,16.000,38.343,10.442,0.783,0.624
+mart_nilm_paper,mart_nilm,validation,dishwasher,36.921,31.796,0.684,0.684,,0.638,0.737,0.850,0.732,0.037,0.263,18863.080,286,0.013,0.162,0.024,16.000,166.375,25.627,1.454,0.982
+mart_nilm_paper,mart_nilm,validation,washingmachine,13.905,9.275,0.865,0.865,,0.893,0.839,0.917,0.939,0.005,0.161,1837.575,123,0.012,0.115,0.022,16.000,219.226,3.566,0.902,0.823
+mart_nilm_paper,mart_nilm,validation,microwave,9.859,8.791,0.485,0.485,,0.390,0.643,0.820,0.396,0.003,0.357,3110.845,74,0.408,0.625,0.494,16.000,475.917,8.406,0.827,0.787
+mart_nilm_paper,mart_nilm,validation,overall,18.266,13.144,0.746,0.746,0.809,0.713,0.796,0.875,0.778,0.045,0.204,30683.366,2199,0.252,0.459,0.291,16.000,276.426,10.169,0.987,0.822
