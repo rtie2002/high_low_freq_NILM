@@ -23,6 +23,18 @@
 - A narrow local check verified exact identity at initialization, equal
   trainable parameter counts for reference and ID, and nonzero gradients for
   the affine weights.
+- Corrected-dataset baseline re-evaluation on the training GPU produced
+  validation macro MAE 18.253 W and macro F1 0.743, versus the original
+  rounded report of 18.252 W and 0.743. The remaining sub-0.01 W differences
+  coincide with the current CSV/statistics copy differing from the original
+  run. Fifty validation waveform PNGs were saved.
+- The fixed bank was built successfully from the matching remote Stage-1
+  checkpoint and manifest. Output shape is `[5, 128]`.
+- A one-epoch reference narrow check completed training and validation and
+  saved `best.pt` with 1,405,850 trainable parameters. It was stopped during
+  its expensive end-of-training plot export (more than 300 PNGs), after the
+  checkpoint existed. Formal runs disable training-time plots and use final
+  evaluation to save waveforms.
 
 ## Pending results
 

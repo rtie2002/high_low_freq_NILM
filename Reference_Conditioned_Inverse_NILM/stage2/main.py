@@ -30,10 +30,14 @@ def main():
     parser.add_argument("--eval-splits", nargs="+")
     parser.add_argument("--conditioning", choices=("none", "reference", "id"), default="none")
     parser.add_argument("--reference-bank", type=Path)
+    parser.add_argument("--skip-training-plots", action="store_true",
+                        help="Save waveforms during final evaluation only.")
     args = parser.parse_args()
 
     experiment = load_experiment(EXPERIMENT)
     model_config = load_model_config(MODEL_CONFIG)
+    if args.skip_training_plots:
+        model_config["training"]["plots"]["enabled"] = False
     conditioning = {"mode": args.conditioning}
     if args.conditioning == "reference":
         if args.reference_bank is None:
