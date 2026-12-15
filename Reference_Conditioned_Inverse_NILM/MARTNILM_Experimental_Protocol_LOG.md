@@ -372,3 +372,9 @@ the champion.
 - E05 reference shared query completed 150 epochs (best epoch 142, 31m28s). Validation: MAE 18.2731 W, SAE 13.2518 W, macro-F1 0.7115. Per-appliance failures include washing-machine F1 0.7942 and microwave MAE 12.3814 W. It is not promoted.
 - The matched one-hot shared-query control completed 150 epochs (best epoch 147, 11m04s). Validation: MAE 17.6452 W, SAE 12.9634 W, macro-F1 0.7176. It also fails baseline guardrails. The reference branch and its one-hot control both underperform the original per-appliance-head baseline; no test selection.
 - Started `NILM_E04c_Fixed_Rerun_20261215` from the E04b parent after the earlier fixed-reference process stalled at epoch 43. It uses the same fixed resample-bank tokens, seed and 150-epoch budget and writes to `results/protocol_20261215_E04c_fixed_rerun/stage2`. This rerun is the final missing E04c matched control before model lock.
+
+### E04c fixed rerun and model lock
+
+- E04c fixed rerun completed 100 epochs (best epoch 30; 10m28s). Mixed validation improved to MAE 16.7411 W, ON MAE 277.943 W, AP 0.782 and macro-F1 0.753. Per-appliance guardrails on the mixed split passed within the registered tolerance.
+- The required dataset-separated check rejected it: REFIT macro averages changed MAE 17.6985→15.9582 W, ON MAE 281.971→270.668 W, AP 0.78595→0.79379 and F1 0.74971→0.76121; UK-DALE changed MAE 23.7956→24.5707 W, ON MAE 371.679→430.498 W, AP 0.73271→0.74097 and F1 0.62316→0.58615. The UK-DALE ON-MAE and F1 regressions exceed the protocol guardrail. E04c is not promoted.
+- All registered E03–E06 branches now have a validation conclusion. The original MART-NILM seed-2026 baseline remains locked as champion; no candidate met the two-dataset and scenario-level promotion rule. Held-out test reporting uses the existing baseline test evaluation only, after this validation lock; no candidate test results were used for selection.
