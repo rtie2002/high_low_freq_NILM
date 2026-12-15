@@ -93,3 +93,17 @@ common scale set of 8, 16, and 32 samples for all five appliances. Each class's
 eight fixed-seed events is selected among complete events of at least 32
 samples; no padding or test-house event is used. This changes the originally
 registered 8/32/128 design and must be reported in every E01 comparison.
+
+### E01 training and validation outcome
+
+- Commit: `5c0b99a`; fixed bank: `results/protocol_20261215_E01/patch_bank.pt` on the training device.
+- Training: RTX 4090, seed 2026, 150 epochs, 10m 48s; best checkpoint epoch 137, 1.38M parameters.
+- Checkpoint: `results/protocol_20261215_E01/stage2/best.pt` on the training device.
+- Final full validation: MAE 18.4732 W, SAE 13.5971 W, macro-F1 0.7417.
+- Validation MAE by appliance (kettle, fridge, dishwasher, washer, microwave):
+  9.1236, 21.6141, 36.4486, 15.4579, 9.7218 W.
+- Existing baseline validation: MAE approximately 18.253 W, macro-F1 0.743.
+- E01 does not pass the pre-registered promotion gate. Its checkpoint and 50
+  validation waveform figures remain as failure evidence; champion unchanged.
+- No E01 held-out test evaluation was performed. E02 is the next independent
+  experiment branch under the protocol.
