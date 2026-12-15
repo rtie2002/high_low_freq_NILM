@@ -361,3 +361,7 @@ the champion.
 
 - `NILM_E06c_20261215` finished successfully after 117 epochs (best epoch 62; 13m16s reported GPU training runtime). It used the original MART-NILM seed-2026 checkpoint and the registered zero-initialized residual temporal filters, not E04 changes. Saved `best.pt`, `validation_metrics.csv/.png`, `validation_predictions.npz`, 50 waveform PNGs and scenario diagnostics under `results/protocol_20261215_E06c` on the training machine.
 - Overall baseline→E06c: MAE 18.253→17.571 W, SAE 13.202→12.604 W, AP 0.777→0.788, F1 0.743→0.749, but ON MAE **286.255→303.101 W**. Microwave ON MAE 503.820→565.382 W; kettle and dishwasher ON MAE also rise. REFIT dishwasher event IoU improves 0.480130→0.507762 over 36 events, but REFIT microwave IoU falls 0.505834→0.426088 over 94 events. E06c fails the overall and per-appliance guardrails and is not promoted. Original baseline remains champion. No test evaluation.
+
+### E05 shared-query training started
+
+- Started `NILM_E05_Reference_20261215` as a Windows Scheduled Task from the E04b Stage-2 parent, with the predeclared shared query head, online Stage-1 reference encoder, physical loss weight 0.1, and no initial encoder freeze for this continuation. Seed 2026, original 150-epoch ceiling and checkpoint rule. Output: `results/protocol_20261215_E05_reference/stage2`. It was progressing at this log update. The matched one-hot query control remains to run after GPU capacity frees; E05 cannot be interpreted before that comparison. No test evaluation.
