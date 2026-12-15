@@ -250,3 +250,41 @@ the champion.
 - Independent Stage-2 NILM training started as Windows Scheduled Task
   `NILM_E03c_Stage2_20261215`, under `results/protocol_20261215_E03c/stage2`.
   Full validation and promotion decision are pending; no held-out test was run.
+
+### E03c final validation and gate
+
+- Stage-2 task completed with exit code 0: 150 epochs, 9m 2s, best epoch 133,
+  1.39M parameters. Full validation and 50 waveform PNGs were saved.
+- Full validation overall: MAE 17.9808 W, SAE 13.1127 W, ON MAE 283.786 W,
+  AP 0.768, macro-F1 0.7403. Matched baseline: MAE 18.253 W, SAE 13.202 W,
+  ON MAE 286.255 W, AP 0.777, macro-F1 0.743. AP and F1 regress, so E03c is
+  not promoted despite improved MAE.
+- Per-class issues include washer F1 0.868→0.860 and AP 0.936→0.930;
+  microwave ON MAE 503.820→530.170 W, AP 0.398→0.355, and F1 0.460→0.449.
+  No held-out test was run.
+
+## E04 — online reference branch preparation (2026-12-15)
+
+- Among real-reference E02/E03 branches, E03a has the lowest overall
+  validation MAE: E02 18.407 W, E03a 17.406 W, E03b 18.469 W, E03c 17.981 W.
+  E03a also has the highest AP (0.772, tied with E02). Select E03a as E04's
+  independent parent. This does not promote E03a over the original baseline.
+- Commit `cfb310b` adds online recomputation of reference tokens, five-epoch
+  encoder freeze, separate MART/adapter/encoder AdamW learning rates, and the
+  optional physical auxiliary term. A rebuilt E03a bank includes the same
+  frozen tokens (`torch.allclose=True`) plus source reference waveforms.
+- A one-window GPU forward/backward check loaded all 309 compatible tensors
+  from E03a Stage-2 `best.pt`, returned power and state shapes `(1,1024,5)`,
+  and produced finite, nonzero reference-encoder gradient. Static versus
+  online initial output differed by at most 0.0020 in power and 0.0180 in
+  state logit on the synthetic GPU input; these are numerical initialization
+  diagnostics, not NILM validation.
+- E04a full Stage-2 training started as `NILM_E04a_Stage2_20261215`, with
+  Stage-1 encoder frozen for epochs 1–5 then unfrozen. Run directory:
+  `results/protocol_20261215_E04a/stage2`. A synthetic E04b forward/backward
+  check returned physical Huber loss 1.2463 and physical-head gradient sum
+  29.82; full E04b training then started as `NILM_E04b_Stage2_20261215`,
+  run directory `results/protocol_20261215_E04b/stage2`. The two full jobs
+  overlap on the same RTX 4090, so raw runtimes include contention.
+- The E04 frozen-encoder control, E04c resampling, and full validation are
+  pending. No held-out test was used.
