@@ -366,3 +366,9 @@ the champion.
 
 - Started `NILM_E05_Reference_20261215` as a Windows Scheduled Task from the E04b Stage-2 parent, with the predeclared shared query head, online Stage-1 reference encoder, physical loss weight 0.1, and no initial encoder freeze for this continuation. Seed 2026, original 150-epoch ceiling and checkpoint rule. Output: `results/protocol_20261215_E05_reference/stage2`. It was progressing at this log update. The matched one-hot query control remains to run after GPU capacity frees; E05 cannot be interpreted before that comparison. No test evaluation.
 - Started the predeclared one-hot query control as `NILM_E05_OneHot_20261215`, from the same E04b parent, seed, shared query head and training ceiling. Output: `results/protocol_20261215_E05_onehot/stage2`. This branch replaces reference tokens with projected one-hot queries, so it has no Stage-1 encoder or auxiliary encoder physical loss; its parameter-count and objective differences must be reported when comparing. Both E05 jobs were still running at this update.
+
+### E05 completed validation
+
+- E05 reference shared query completed 150 epochs (best epoch 142, 31m28s). Validation: MAE 18.2731 W, SAE 13.2518 W, macro-F1 0.7115. Per-appliance failures include washing-machine F1 0.7942 and microwave MAE 12.3814 W. It is not promoted.
+- The matched one-hot shared-query control completed 150 epochs (best epoch 147, 11m04s). Validation: MAE 17.6452 W, SAE 12.9634 W, macro-F1 0.7176. It also fails baseline guardrails. The reference branch and its one-hot control both underperform the original per-appliance-head baseline; no test selection.
+- Started `NILM_E04c_Fixed_Rerun_20261215` from the E04b parent after the earlier fixed-reference process stalled at epoch 43. It uses the same fixed resample-bank tokens, seed and 150-epoch budget and writes to `results/protocol_20261215_E04c_fixed_rerun/stage2`. This rerun is the final missing E04c matched control before model lock.
