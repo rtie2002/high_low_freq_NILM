@@ -76,3 +76,11 @@ D01 is complete and fully logged. E01 is blocked by the registered data
 constraint above. E02–E06 were not started, because proceeding would violate the
 protocol's requirement to stop at an unresolved design blocker rather than
 silently changing the experiment.
+
+### D01 paper-table export (2026-12-15)
+
+All four D01 result folders now contain `paper_metrics.png`, `.pdf`, `.svg`,
+and `.csv` in the same metric/method layout as the reference paper table. A
+combined comparison is saved as `d01_paper_comparison.png` (and matching PDF,
+SVG, and CSV) in the D01 root. The tables reuse the evaluator CSV values; no
+new inference, calibration, or training was performed.
