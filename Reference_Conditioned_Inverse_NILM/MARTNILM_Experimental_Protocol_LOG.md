@@ -84,3 +84,12 @@ and `.csv` in the same metric/method layout as the reference paper table. A
 combined comparison is saved as `d01_paper_comparison.png` (and matching PDF,
 SVG, and CSV) in the D01 root. The tables reuse the evaluator CSV values; no
 new inference, calibration, or training was performed.
+
+## E01 amendment — complete event scales (2026-12-15)
+
+The researcher instructed continuation through the registered experiments.
+Because no training-house kettle event contains 128 samples, E01 now uses a
+common scale set of 8, 16, and 32 samples for all five appliances. Each class's
+eight fixed-seed events is selected among complete events of at least 32
+samples; no padding or test-house event is used. This changes the originally
+registered 8/32/128 design and must be reported in every E01 comparison.

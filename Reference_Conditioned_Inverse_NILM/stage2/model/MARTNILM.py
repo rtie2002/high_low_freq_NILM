@@ -600,7 +600,7 @@ class LocalSignatureAdapter(nn.Module):
 
     The matcher deliberately exposes twelve channels per appliance: top-3
     difference-cosine mean/max plus local standard-deviation and peak
-    differences at lengths 8, 32 and 128.  A zero-initialised residual
+    differences at lengths 8, 16 and 32.  A zero-initialised residual
     projection keeps the module exactly inert at initialisation.
     """
 
@@ -608,7 +608,7 @@ class LocalSignatureAdapter(nn.Module):
         super().__init__()
         if len(references) != 5 or any(len(scales) != 3 for scales in references):
             raise ValueError("E01 references must be [5 appliances][3 scales]")
-        self.scales = (8, 32, 128)
+        self.scales = (8, 16, 32)
         self.reference_names = []
         for app, scales in enumerate(references):
             for scale, patches in zip(self.scales, scales):

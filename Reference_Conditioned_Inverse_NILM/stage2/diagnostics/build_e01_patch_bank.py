@@ -32,14 +32,16 @@ def main():
     rng = random.Random(args.seed)
     selected = []
     for class_id in range(5):
-        group = [event for event in train_events if event.class_id == class_id]
+        # All three scales must come from the same eight complete events.
+        group = [event for event in train_events
+                 if event.class_id == class_id and len(event.power_watts) >= 32]
         group.sort(key=lambda event: event.event_id)
         selected.append(rng.sample(group, min(args.events_per_class, len(group))))
 
     references = []
     for group in selected:
         scales = []
-        for length in (8, 32, 128):
+        for length in (8, 16, 32):
             patches = []
             stride = max(1, length // 2)
             for event in group:
@@ -64,6 +66,7 @@ def main():
         "seed": args.seed,
         "events_per_class": args.events_per_class,
         "patches_per_scale": args.patches_per_scale,
+        "scales": (8, 16, 32),
         "stage1_checkpoint": str(args.checkpoint),
         "reference_root": str(args.reference_root),
     }, args.output)
