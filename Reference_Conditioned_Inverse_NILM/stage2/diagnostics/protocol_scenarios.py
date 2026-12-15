@@ -5,6 +5,7 @@ This reads existing timestamp-aligned prediction files. It never runs a model.
 
 import argparse
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -13,7 +14,9 @@ from sklearn.metrics import average_precision_score
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from data.common import PredictionBundle
+from config import load_single_config
 from evaluation.event_diagnostics import event_waveform_table
+from evaluation.metrics import apply_power_postprocess_pair, resolve_power_postprocess
 
 
 def sample_rows(bundle, csv, label):
@@ -96,11 +99,17 @@ def main():
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     csv = pd.read_csv(args.csv)
+    experiment, model_config = load_single_config(Path(__file__).resolve().parents[1] / "config" / "config.yaml")
     sample_tables, event_tables, all_events = [], [], []
     reference_timestamps = None
     for item in args.prediction:
         label, filename = item.split("=", 1)
         bundle = PredictionBundle.load(Path(filename))
+        postprocess = resolve_power_postprocess(experiment, bundle.appliances, model_config)
+        true_power, predicted_power = apply_power_postprocess_pair(
+            bundle.y_true_watts, bundle.y_pred_watts, postprocess,
+        )
+        bundle = replace(bundle, y_true_watts=true_power, y_pred_watts=predicted_power)
         if reference_timestamps is None:
             reference_timestamps = bundle.csv_timesteps
         else:
