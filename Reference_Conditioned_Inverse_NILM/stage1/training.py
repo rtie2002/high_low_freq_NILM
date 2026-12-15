@@ -224,11 +224,27 @@ def physical_targets(waveforms, normalization):
     return torch.stack(out)
 
 
+def masked_reconstruction_loss(model, waveforms, generator=None):
+    """Huber on roughly 20% of positions in contiguous eight-sample spans."""
+    losses = []
+    for waveform in waveforms:
+        mask = torch.zeros(len(waveform), dtype=torch.bool, device=waveform.device)
+        while mask.float().mean() < 0.20:
+            start = int(torch.randint(len(waveform), (1,), generator=generator).item())
+            mask[start:start + 8] = True
+        masked = waveform.masked_fill(mask, 0)
+        local = model.local_features(masked, mask)
+        reconstructed = model.reconstruction_head(local.T).squeeze(-1)
+        losses.append(nn.functional.huber_loss(reconstructed[mask], waveform[mask]))
+    return torch.stack(losses)
+
+
 def evaluate_e03b(model, loader, normalization, physical_mean, physical_std, device, batch_limit=None):
     model.eval()
     losses = torch.zeros(5, device=device)
     counts = torch.zeros(5, device=device)
     confusion = torch.zeros((5, 5), dtype=torch.long, device=device)
+    mask_generator = torch.Generator().manual_seed(SEED)
     with torch.no_grad():
         for waveforms, labels in islice(loader, batch_limit):
             waveforms = [w.to(device) for w in waveforms]
@@ -237,7 +253,10 @@ def evaluate_e03b(model, loader, normalization, physical_mean, physical_std, dev
             target = (physical_targets(waveforms, normalization) - physical_mean) / physical_std
             ce = nn.functional.cross_entropy(logits, labels, reduction="none")
             phys = nn.functional.huber_loss(model.physical_head(embedding), target, reduction="none").mean(1)
-            losses.scatter_add_(0, labels, ce + 0.5 * phys)
+            total = ce + 0.5 * phys
+            if model.masked:
+                total = total + 0.5 * masked_reconstruction_loss(model, waveforms, mask_generator)
+            losses.scatter_add_(0, labels, total)
             counts.scatter_add_(0, labels, torch.ones_like(ce))
             confusion += torch.bincount(labels * 5 + logits.argmax(1), minlength=25).reshape(5, 5)
     f1 = 2 * confusion.diag() / (confusion.sum(0) + confusion.sum(1)).clamp_min(1)
@@ -255,6 +274,7 @@ def main():
     parser.add_argument("--run-dir", type=Path, help="Save this run's checkpoint and figures here.")
     parser.add_argument("--e03a", action="store_true", help="Train the registered E03a CE-only encoder.")
     parser.add_argument("--e03b", action="store_true", help="Train E03b with a physical descriptor head.")
+    parser.add_argument("--e03c", action="store_true", help="Train E03c with physical and masked waveform heads.")
     args = parser.parse_args()
     check_data_only = CHECK_DATA_ONLY or args.check_data_only
 
@@ -372,15 +392,15 @@ def main():
     )
 
     # Step 5. Create the model, classification loss, and optimizer.
-    if args.e03a or args.e03b:
+    if args.e03a or args.e03b or args.e03c:
         from e03_model import E03ReferenceEncoder
-        model = E03ReferenceEncoder(physical=args.e03b).to(device)
+        model = E03ReferenceEncoder(physical=args.e03b or args.e03c, masked=args.e03c).to(device)
     else:
         model = ApplianceReferenceEncoder(
             use_batch_norm=USE_BATCH_NORM, temporal_pooling=TEMPORAL_POOLING,
         ).to(device)
     loss_function = nn.CrossEntropyLoss()
-    if args.e03b:
+    if args.e03b or args.e03c:
         # Training houses alone define the six descriptor z-scores.
         descriptor = physical_targets(
             [torch.from_numpy(e.power_watts) for e in train_events],
@@ -424,9 +444,11 @@ def main():
             optimizer.zero_grad(set_to_none=True)  # Clear gradients from the previous batch.
             embedding, class_scores = model(waveforms)
             loss = loss_function(class_scores, true_classes)
-            if args.e03b:
+            if args.e03b or args.e03c:
                 target = (physical_targets(waveforms, normalization) - physical_mean) / physical_std
                 loss = loss + 0.5 * nn.functional.huber_loss(model.physical_head(embedding), target)
+            if args.e03c:
+                loss = loss + 0.5 * masked_reconstruction_loss(model, waveforms).mean()
             loss.backward()                       # Compute the gradient of the loss for each weight.
             optimizer.step()                      # AdamW uses those gradients to update the weights.
 
@@ -436,7 +458,7 @@ def main():
         train_loss = train_loss_sum / train_event_count
 
         # Step 7. Measure loss and accuracy on held-out houses.
-        if args.e03b:
+        if args.e03b or args.e03c:
             validation_loss, validation_accuracy, validation_f1, validation_confusion = evaluate_e03b(
                 model, validation_loader, normalization, physical_mean, physical_std, device, batch_limit
             )
@@ -486,9 +508,9 @@ def main():
                     "val_confusion_matrix": validation_confusion,
                     "use_batch_norm": USE_BATCH_NORM,
                     "temporal_pooling": TEMPORAL_POOLING,
-                    "architecture": "e03b" if args.e03b else ("e03a" if args.e03a else "original"),
-                    "physical_mean": physical_mean.cpu() if args.e03b else None,
-                    "physical_std": physical_std.cpu() if args.e03b else None,
+                    "architecture": "e03c" if args.e03c else ("e03b" if args.e03b else ("e03a" if args.e03a else "original")),
+                    "physical_mean": physical_mean.cpu() if (args.e03b or args.e03c) else None,
+                    "physical_std": physical_std.cpu() if (args.e03b or args.e03c) else None,
                     "train_houses": sorted({event.house for event in train_events}),
                     "validation_houses": sorted({event.house for event in validation_events}),
                     "validation_event_ids": [event.event_id for event in validation_events],
