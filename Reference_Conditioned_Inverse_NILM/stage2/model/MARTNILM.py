@@ -493,13 +493,13 @@ class ApplianceHead(nn.Module):
             f = f + z
         return self.dropout(f)
 
-    def decode_from_features(self, features):
+    def decode_from_features(self, features, off_norm=None):
         power = self.power_head(features)                      # (B, 1, T)
         logit = self.state_head(features)                      # (B, 1, T)
         gate = state_gate(torch.sigmoid(logit), mode=self.gate_mode,
                           threshold=self.gate_threshold, training=self.training)
         # off_norm is 0 W after z-score, not the number 0.
-        return gate * power + (1.0 - gate) * self.off_norm, logit
+        return gate * power + (1.0 - gate) * (self.off_norm if off_norm is None else off_norm), logit
 
     def forward(self, shared_features):
         return self.decode_from_features(self.encode_features(shared_features))
@@ -617,10 +617,12 @@ class LocalReferenceAttention(nn.Module):
                 self.register_buffer(name, value)
             self.token_names.append(name)
 
-    def forward(self, features, token_groups=None):
+    def forward(self, features, token_groups=None, permutation=None):
         updated = []
         if token_groups is None:
             token_groups = [getattr(self, name) for name in self.token_names]
+        if permutation is not None:
+            token_groups = [token_groups[index] for index in permutation]
         for feature, tokens in zip(features, token_groups):
             query = self.query(feature.transpose(1, 2))        # [B,T,32]
             key = self.key(tokens)                             # [N,32]
@@ -740,7 +742,7 @@ class OnlineReferenceAttention(LocalReferenceAttention):
             groups.append(selected)
         return groups
 
-    def forward(self, features):
+    def forward(self, features, permutation=None):
         token_groups = []
         physical_losses = []
         if self.training and self.resample_pool is not None:
@@ -764,7 +766,23 @@ class OnlineReferenceAttention(LocalReferenceAttention):
             token_groups.append(torch.cat(tokens, dim=0))
         if self.physical_weight:
             self.last_physical_loss = torch.stack(physical_losses).mean()
-        return super().forward(features, token_groups)
+        return super().forward(features, token_groups, permutation=permutation)
+
+
+class OneHotQueryAttention(LocalReferenceAttention):
+    """E05 control: replace appliance waveforms with projected one-hot queries."""
+
+    def __init__(self, token_counts, channels):
+        super().__init__([torch.zeros(count, 68) for count in token_counts], channels)
+        self.query_projection = nn.Linear(5, 68)
+        self.token_counts = list(token_counts)
+
+    def forward(self, features, permutation=None):
+        codes = torch.eye(5, device=features[0].device)
+        embeddings = self.query_projection(codes)
+        tokens = [embedding[None].expand(count, -1)
+                  for embedding, count in zip(embeddings, self.token_counts)]
+        return super().forward(features, tokens, permutation=permutation)
 
 
 class LocalSignatureAdapter(nn.Module):
@@ -991,6 +1009,26 @@ class MARTNILMBackbone(nn.Module):
             else:
                 raise ValueError(f"cross_appliance.mode must be bottleneck|relation_attention, got {cross_appliance_mode!r}")
 
+    def enable_shared_query_head(self):
+        """E05: one power/state decoder and one feature decoder for all queries."""
+        self.register_buffer("shared_off_norms", torch.stack([
+            head.off_norm.detach().clone() for head in self.appliance_heads
+        ]))
+        self.shared_head = self.appliance_heads[0]
+        del self.appliance_heads
+        self.shared_query_head = True
+        self.query_permutation_override = None
+        if isinstance(self.cross_appliance_distill, CrossApplianceRelationAttention):
+            old = self.cross_appliance_distill
+            self.cross_appliance_distill = CrossApplianceRelationAttention(
+                self.num_appliances, self.hidden_channels,
+                residual_scale=old.residual_scale, dropout=old.dropout.p,
+                attention_channels=32,
+            )
+
+    def set_query_permutation(self, order):
+        self.query_permutation_override = list(order) if order is not None else None
+
     def forward(self, x, raw_input=None, alpha_one=None):
         # x: (B, T) or (B, C, T) or (B, T, C)
         if x.dim() == 2:
@@ -1053,23 +1091,40 @@ class MARTNILMBackbone(nn.Module):
             # (B, A, 2, T_out), stored detached for training diagnostics only.
             self.last_expert_gates = torch.stack(gate_weights, dim=1).detach()
 
-        feats = [
-            head.encode_features(z_i)
-            for head, z_i in zip(self.appliance_heads, routed_features)
-        ]  # A x (B, C, T_out)
+        if getattr(self, "shared_query_head", False):
+            feats = [self.shared_head.encode_features(z_i) for z_i in routed_features]
+            order = (self.query_permutation_override
+                     if self.query_permutation_override is not None
+                     else torch.randperm(self.num_appliances).tolist() if self.training
+                     else list(range(self.num_appliances)))
+            feats = [feats[index] for index in order]
+        else:
+            feats = [head.encode_features(z_i)
+                     for head, z_i in zip(self.appliance_heads, routed_features)]
+            order = None
         if hasattr(self, "conditioner"):
             feats = self.conditioner(feats)
         if hasattr(self, "signature_adapter"):
             feats = self.signature_adapter(feats, x)
         if hasattr(self, "reference_attention"):
-            feats = self.reference_attention(feats)
+            feats = (self.reference_attention(feats, permutation=order)
+                     if order is not None else self.reference_attention(feats))
         if self.cross_appliance_distill is not None:
             feats = self.cross_appliance_distill(feats)
         powers, states = [], []
-        for head, f in zip(self.appliance_heads, feats):
-            p, s = head.decode_from_features(f)                # (B, 1, T_out)
+        for index, f in enumerate(feats):
+            if order is None:
+                p, s = self.appliance_heads[index].decode_from_features(f)
+            else:
+                p, s = self.shared_head.decode_from_features(
+                    f, off_norm=self.shared_off_norms[order[index]]
+                )
             powers.append(p)
             states.append(s)
+        if order is not None:
+            inverse = [order.index(index) for index in range(self.num_appliances)]
+            powers = [powers[index] for index in inverse]
+            states = [states[index] for index in inverse]
         power = torch.cat(powers, dim=1).permute(0, 2, 1)      # (B, T_out, A)
         logits = torch.cat(states, dim=1).permute(0, 2, 1)
 
@@ -1282,7 +1337,11 @@ def build_mart_nilm(
         )
     dynamic = architecture.get("reference_attention") or {}
     if dynamic.get("enabled", False):
-        if dynamic.get("online_stage1_checkpoint"):
+        if dynamic.get("onehot_query", False):
+            backbone.reference_attention = OneHotQueryAttention(
+                [len(group) for group in dynamic["tokens"]], backbone.hidden_channels,
+            )
+        elif dynamic.get("online_stage1_checkpoint"):
             backbone.reference_attention = OnlineReferenceAttention(
                 dynamic["tokens"], backbone.hidden_channels,
                 dynamic["online_stage1_checkpoint"], dynamic["token_bank_path"],
@@ -1294,6 +1353,8 @@ def build_mart_nilm(
                 dynamic["tokens"], backbone.hidden_channels,
                 trainable_tokens=dynamic.get("trainable_tokens", False),
             )
+    if (architecture.get("shared_query_head") or {}).get("enabled", False):
+        backbone.enable_shared_query_head()
     return MARTNILM(backbone=backbone, frontend=frontend)
 
 
@@ -1519,6 +1580,24 @@ class MARTNILMBaseAdapter(BaseNILMAdapter):
 
 class MARTNILMAdapter(MARTNILMBaseAdapter):
     name = "mart_nilm"
+
+    def initialize_from_parent(self, model, checkpoint):
+        attention = getattr(model.backbone, "reference_attention", None)
+        if isinstance(attention, OneHotQueryAttention):
+            for name in attention.token_names:
+                getattr(attention, name).zero_()
+        if not getattr(model.backbone, "shared_query_head", False):
+            return
+        source = torch.load(checkpoint, map_location="cpu", weights_only=False)
+        source_state = source.get("model_state_dict", source)
+        prefix = "backbone.appliance_heads.0."
+        head_state = {
+            name: source_state[prefix + name]
+            for name in model.backbone.shared_head.state_dict()
+            if prefix + name in source_state
+        }
+        model.backbone.shared_head.load_state_dict(head_state, strict=False)
+        print(f"Initialized E05 shared head from appliance head 0: {len(head_state)} tensors", flush=True)
 
     def on_epoch_start(self, model, epoch):
         online = getattr(model.backbone, "reference_attention", None)

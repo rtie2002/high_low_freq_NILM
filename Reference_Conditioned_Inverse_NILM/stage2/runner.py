@@ -1173,6 +1173,8 @@ def _build_model(
     resolved_init = init_checkpoint or (Path(configured_init) if configured_init else None)
     if resolved_init is not None:
         _load_init_checkpoint(model, resolved_init, device)
+        if hasattr(adapter, "initialize_from_parent"):
+            adapter.initialize_from_parent(model, resolved_init)
     if tensor_dtype == torch.float64:
         model = model.double()
     if bool(train_cfg.get("torch_compile", False)) and hasattr(torch, "compile"):

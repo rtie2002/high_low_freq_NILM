@@ -43,6 +43,10 @@ def main():
                         help="E04b: add 0.1 times the encoder physical-descriptor loss.")
     parser.add_argument("--online-resample-root", type=Path,
                         help="E04c: resample four independent training-house events per batch.")
+    parser.add_argument("--shared-query", action="store_true",
+                        help="E05: share one appliance feature and power/state head.")
+    parser.add_argument("--onehot-query", action="store_true",
+                        help="E05 control: use projected one-hot queries instead of reference events.")
     parser.add_argument("--memory-control", choices=("reference", "learned", "random"),
                         default="reference")
     parser.add_argument("--skip-training-plots", action="store_true",
@@ -112,6 +116,10 @@ def main():
                 "resample_root": str(args.online_resample_root.resolve()) if args.online_resample_root else None,
                 "resample_seed": args.seed or experiment["seed"],
             })
+        if args.onehot_query:
+            model_config["architecture"]["reference_attention"]["onehot_query"] = True
+    if args.shared_query:
+        model_config["architecture"]["shared_query_head"] = {"enabled": True}
     merged = merge_configs(experiment, model_config)
     data_root = args.data_path or ROOT / experiment["data_root"]
     adapter = MARTNILMAdapter(merged, data_root=str(data_root.resolve()))
