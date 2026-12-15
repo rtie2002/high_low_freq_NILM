@@ -15,3 +15,36 @@
 - Model selection uses validation only; held-out test houses are evaluated once after locking a candidate.
 - Every candidate records its parent checkpoint, configuration, seed, metrics, waveforms, runtime, and pass/fail reason.
 - No unregistered architecture or hyperparameter search will be introduced.
+
+## D01 — Fixed-bank diagnostics (2026-12-15)
+
+- Parent checkpoint: `D:\Raymond\high_low_freq_NILM\Reference_Conditioned_Inverse_NILM\results\pipeline_20261214_223949_reference\stage2\best.pt`
+- Reference bank: `...\pipeline_20261214_223949_reference\reference_bank.pt`.
+- The path stated in the current AGENTS file (`martnilm\datasets\...`) contains only metadata on the training device. The prepared CSVs are present in the read-only legacy data directory `multi_appliances_NILM\datasets\mixed_ukdale_refit_5w_all_house_split`; no files in that project were modified.
+- GPU: NVIDIA GeForce RTX 4090, 24,564 MiB, driver 610.88.
+- Variants evaluated on validation, REFIT House 20 and UK-DALE House 2: reference, zero affine (`gamma=beta=0`), cyclic reference permutation, and zero reference vector.
+- Output directory: `D:\Raymond\high_low_freq_NILM\Reference_Conditioned_Inverse_NILM\results\protocol_20261215_D01`.
+
+### D01 numerical summary (uncalibrated model is unchanged; evaluator applies validation calibration)
+
+| Variant | Validation MAE / macro-F1 | REFIT H20 MAE / macro-F1 | UK-DALE H2 MAE / macro-F1 |
+|---|---:|---:|---:|
+| Reference | 17.9573 / 0.7412 | 11.2341 / 0.7048 | 7.3786 / 0.8656 |
+| Zero affine | 18.2235 / 0.7416 | 11.2270 / 0.6997 | 7.5478 / 0.8686 |
+| Cyclic permutation | 17.9812 / 0.7413 | 11.2386 / 0.6978 | 7.2267 / 0.8696 |
+| Zero vector | 18.1413 / 0.7413 | 11.3006 / 0.6968 | 7.4233 / 0.8684 |
+
+The bank has shape `[5,128]`, numerical rank 5, singular values
+`[1.7475, 1.1959, 0.5670, 0.3854, 0.2149]`, and non-zero condition number 8.1321.
+Reference affine RMS values are gamma 0.09373 and beta 0.13179; the five per-head
+gamma RMS values are `[0.11072, 0.05924, 0.09983, 0.07458, 0.11237]` and beta
+RMS values `[0.16181, 0.09270, 0.12750, 0.06831, 0.17648]`.
+
+### D01 interpretation
+
+The fixed bank causes only small changes: zeroing the affine map worsens validation
+MAE by 0.2662 W, while cyclic permutation slightly improves UK-DALE. This is a
+diagnostic result, not a claim of causality. It supports the protocol's conclusion
+that static affine conditioning is not sufficient evidence of useful reference
+matching. The protocol therefore proceeds to E01 and does not promote D01/D02 as
+an architecture gate.
