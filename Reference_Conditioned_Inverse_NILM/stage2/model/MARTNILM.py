@@ -1625,16 +1625,18 @@ class MARTNILMAdapter(MARTNILMBaseAdapter):
     def on_epoch_start(self, model, epoch):
         online = getattr(model.backbone, "reference_attention", None)
         if isinstance(online, OnlineReferenceAttention):
-            control = self.model_cfg["architecture"]["reference_attention"].get("freeze_encoder_always", False)
-            train_encoder = epoch >= 5 and not control
+            settings = self.model_cfg["architecture"]["reference_attention"]
+            control = settings.get("freeze_encoder_always", False)
+            train_encoder = epoch >= int(settings.get("freeze_encoder_epochs", 5)) and not control
             for parameter in online.encoder.parameters():
                 parameter.requires_grad_(train_encoder)
 
     def configure_optimizer(self, model):
         online = getattr(model.backbone, "reference_attention", None)
-        if not isinstance(online, OnlineReferenceAttention):
+        if not isinstance(online, (OnlineReferenceAttention, OneHotQueryAttention)):
             return super().configure_optimizer(model)
-        encoder = list(online.encoder.parameters())
+        encoder = (list(online.encoder.parameters()) if isinstance(online, OnlineReferenceAttention)
+                   else list(online.query_projection.parameters()))
         encoder_ids = {id(parameter) for parameter in encoder}
         adapter = [parameter for parameter in online.parameters()
                    if id(parameter) not in encoder_ids]

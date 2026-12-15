@@ -39,6 +39,8 @@ def main():
                         help="Initialize E04 from the selected E02/E03 Stage-2 checkpoint.")
     parser.add_argument("--online-control", action="store_true",
                         help="E04 control: keep the online reference encoder frozen throughout.")
+    parser.add_argument("--online-freeze-epochs", type=int, default=5,
+                        help="E04a/b use 5; continuations E04c/E05 use 0.")
     parser.add_argument("--online-phys-weight", type=float, default=0.0,
                         help="E04b: add 0.1 times the encoder physical-descriptor loss.")
     parser.add_argument("--online-resample-root", type=Path,
@@ -120,6 +122,7 @@ def main():
                 "online_stage1_checkpoint": str(args.online_stage1_checkpoint.resolve()),
                 "token_bank_path": str(args.token_bank.resolve()),
                 "freeze_encoder_always": args.online_control,
+                "freeze_encoder_epochs": args.online_freeze_epochs,
                 "physical_weight": args.online_phys_weight,
                 "resample_root": str(args.online_resample_root.resolve()) if args.online_resample_root else None,
                 "resample_seed": args.seed or experiment["seed"],
