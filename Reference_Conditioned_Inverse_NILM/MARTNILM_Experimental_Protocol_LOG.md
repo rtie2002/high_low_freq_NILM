@@ -352,3 +352,7 @@ the champion.
 
 - Commit `cb8fa6d` adds a read-only validation diagnostic over saved prediction NPZ and the validation CSV. It checks identical CSV timestep arrays across compared runs and applies the evaluator's existing power postprocessing. Its overall per-appliance MAE, AP and F1 match `validation_metrics.csv`. Output: `results/protocol_20261215_E04b/scenario_diagnostics/{sample_scenarios,event_scenarios,individual_events}.csv` on the training machine.
 - Background at least 800 W, fridge (21,212 samples; 9,740 ON): MAE 65.6175→70.2095 W and AP 0.547069→0.525011. UK-DALE House 5 dishwasher (32,768 samples; 760 ON): MAE 9.8473→11.8396 W, ON MAE 324.749→434.887 W, F1 0.739099→0.651503. Thus E04b fails multiple scenario guardrails in addition to its washer AP failure. House 5 microwave has only 44 ON samples, so its ON-MAE 657.146→815.241 W is recorded with limited support. No test results were used.
+
+### E04c fixed-reference task interruption
+
+- `NILM_E04c_Fixed_20261215` stopped advancing after epoch 43 while its process CPU time remained unchanged for several minutes. Five concurrent tasks held about 23.6/24.6 GB of RTX 4090 memory. Stopping only this stalled Scheduled Task released about 11 GB and E04 control resumed advancing. The partial run is preserved and is **not** treated as a completed matched-budget control. A fresh fixed-reference task from the same E04b parent is required after GPU capacity is available; no completed experiment will be repeated.
