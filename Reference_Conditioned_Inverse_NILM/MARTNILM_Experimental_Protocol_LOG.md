@@ -107,3 +107,22 @@ registered 8/32/128 design and must be reported in every E01 comparison.
   validation waveform figures remain as failure evidence; champion unchanged.
 - No E01 held-out test evaluation was performed. E02 is the next independent
   experiment branch under the protocol.
+
+## E02 main branch — local reference attention (2026-12-15)
+
+- Commits: `1abbf07` (training-house token bank), `3a2ba57` (reference attention).
+- Frozen Stage-1 CNN local features, four complete training-house events per
+  appliance, at most 16 tokens per event, token dimensions 64 CNN + 4 physical.
+- Token counts: kettle 58, fridge 64, dishwasher 64, washer 64, microwave 57.
+- GPU shape/gradient check passed: power and state outputs `[1,1024,5]`,
+  reference output projection gradient sum 33.1014.
+- Training: RTX 4090, seed 2026, 150 epochs, 10m 29s, best epoch 133,
+  1.39M parameters. Bank and checkpoint are under training-device
+  `results/protocol_20261215_E02/{token_bank.pt,stage2/best.pt}`.
+- Full validation: MAE 18.4071 W, SAE 13.3220 W, macro-F1 0.7385.
+  Per-appliance MAE: 8.6506, 22.0835, 37.1143, 14.4435, 9.7436 W
+  in the canonical kettle/fridge/dishwasher/washer/microwave order.
+- The main branch is worse than the existing baseline (MAE ~18.253 W,
+  macro-F1 ~0.743). It is not promoted or tested on held-out houses.
+- Fifty validation waveform PNGs were saved. The E02 learned-memory and
+  fixed-random-memory controls remain outstanding; E03–E06 remain outstanding.
