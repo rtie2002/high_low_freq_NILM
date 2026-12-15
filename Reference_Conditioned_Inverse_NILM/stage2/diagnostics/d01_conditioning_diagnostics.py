@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import torch
 
 # The script lives below ``stage2/diagnostics`` but imports the existing
@@ -15,6 +16,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from config import load_single_config, load_yaml, merge_configs
+from evaluation.plots import save_paper_metrics_figure
 from model.MARTNILM import MARTNILMAdapter
 from runner import evaluate_model
 
@@ -116,9 +118,31 @@ def main():
             print(f"D01 {variant}: evaluating {split}", flush=True)
             evaluate_model(adapter, temp_checkpoint, out, split=split, show_cost_summary=False)
 
+        # Keep every Stage-2 result in the same paper-style layout used by the
+        # MART-NILM paper: metric blocks, method rows, and UK-DALE/REFIT groups.
+        # The evaluator's CSV values are reused without recomputation.
+        ukdale_metrics = out / "test" / "ukdale_house2" / "metrics.csv"
+        refit_metrics = out / "test" / "refit_house20" / "metrics.csv"
+        if ukdale_metrics.is_file() and refit_metrics.is_file():
+            save_paper_metrics_figure(
+                [(variant, pd.read_csv(ukdale_metrics), pd.read_csv(refit_metrics))],
+                out / "paper_metrics.png",
+            )
+
     (args.run_dir / "d01_diagnostics.json").write_text(
         json.dumps(diagnostics, indent=2), encoding="utf-8"
     )
+
+    # One comparison figure makes the D01 ablation directly readable. Best
+    # cells are bolded across variants, exactly as in a paper table.
+    methods = []
+    for variant in ("reference", "zero_affine", "permuted_reference", "zero_vector"):
+        ukdale_metrics = args.run_dir / variant / "test" / "ukdale_house2" / "metrics.csv"
+        refit_metrics = args.run_dir / variant / "test" / "refit_house20" / "metrics.csv"
+        if ukdale_metrics.is_file() and refit_metrics.is_file():
+            methods.append((variant, pd.read_csv(ukdale_metrics), pd.read_csv(refit_metrics)))
+    if methods:
+        save_paper_metrics_figure(methods, args.run_dir / "d01_paper_comparison.png")
     print(f"Saved D01 diagnostics to {args.run_dir}")
 
 
