@@ -29,10 +29,14 @@ def main():
     selected = select_references(
         [e for e in events if e.house in train_houses], 4, checkpoint["seed"]
     )
-    model = training.ApplianceReferenceEncoder(
-        use_batch_norm=checkpoint["use_batch_norm"],
-        temporal_pooling=checkpoint["temporal_pooling"],
-    )
+    if checkpoint.get("architecture") == "e03a":
+        from e03_model import E03ReferenceEncoder
+        model = E03ReferenceEncoder()
+    else:
+        model = training.ApplianceReferenceEncoder(
+            use_batch_norm=checkpoint["use_batch_norm"],
+            temporal_pooling=checkpoint["temporal_pooling"],
+        )
     model.load_state_dict(checkpoint["model_state_dict"])
     model.eval()
     token_groups = []
@@ -42,7 +46,8 @@ def main():
             for event in group:
                 raw = torch.from_numpy(event.power_watts).float()
                 power = (raw - checkpoint["normalization"]["offset"]) / checkpoint["normalization"]["scale"]
-                local = model.features(power[None, None]).squeeze(0)
+                local = (model.local_features(power) if checkpoint.get("architecture") == "e03a"
+                         else model.features(power[None, None]).squeeze(0))
                 bins = min(len(power), 16)
                 features = F.adaptive_avg_pool1d(local, bins).T
                 mean = F.adaptive_avg_pool1d(raw[None, None], bins).flatten()
