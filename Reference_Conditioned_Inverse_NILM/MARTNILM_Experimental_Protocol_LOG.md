@@ -187,3 +187,17 @@ the champion.
   14.246→14.962 W and F1 falls 0.868→0.847; microwave ON MAE rises
   503.820→547.078 W; kettle MAE rises 9.060→9.335 W. E03a is not
   promoted. No held-out test was run. Proceed to E03b as a separate branch.
+
+## E03b — physical descriptor encoder started (2026-12-15)
+
+- Commit `08dee7d` adds the six log1p physical descriptors (duration, energy,
+  mean, peak, standard deviation, mean absolute change), training-house-only
+  descriptor z-score, `CE + 0.5 Huber` objective, and class-balanced validation
+  objective. Architecture is the same long-context encoder as E03a, plus
+  `Linear(128,64)→ReLU→Linear(64,6)` physical head.
+- The one-batch CUDA smoke test completed successfully.
+- Full Stage-1 training was launched as Windows Scheduled Task
+  `NILM_E03b_Stage1_20261215`; training-device output directory is
+  `results/protocol_20261215_E03b/stage1`. It reported `Running` at launch.
+- Await checkpoint, history, and task exit before building its frozen token
+  bank and training the independent E03b Stage-2 branch.
