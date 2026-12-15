@@ -288,3 +288,55 @@ the champion.
   overlap on the same RTX 4090, so raw runtimes include contention.
 - The E04 frozen-encoder control, E04c resampling, and full validation are
   pending. No held-out test was used.
+
+### E04a/E04b full validation and guardrail
+
+- Both scheduled tasks exited 0 after the baseline's minimum 100 epochs;
+  early stopping selected epoch 6 for E04a (16m 1s) and epoch 30 for E04b
+  (14m 54s). They overlapped on the same GPU. Each saved its checkpoint,
+  validation metrics PNG/CSV, prediction NPZ and 50 waveform PNGs.
+- E04a overall: MAE 17.5830 W, SAE 12.7136 W, ON MAE 303.125 W, AP 0.777,
+  macro-F1 0.7358. It fails overall ON MAE and F1 versus baseline.
+- E04b overall: MAE 16.9599 W, SAE 12.0923 W, ON MAE 281.991 W, AP 0.785,
+  macro-F1 0.7499. These improve all five overall metrics versus baseline
+  (18.253 W, 13.202 W, 286.255 W, 0.777, 0.743 respectively).
+- The per-appliance washer AP guardrail fails: exact unrounded AP recomputed
+  from the saved, timestamp-aligned prediction NPZ is 0.9364409 baseline
+  versus 0.9310154 E04b, a 0.0054255 drop, exceeding the predeclared 0.005
+  tolerance. Baseline and E04b prediction NPZ have identical timestamps,
+  segment IDs and true ON labels. E04b is not promoted despite the aggregate
+  improvement; the original MART-NILM remains champion. E04b is the stronger
+  E04 parent for the independent E04c and E05 branches. No test selection.
+- Evaluation used the current online-token implementation after the E04
+  training process had loaded the earlier code revision. The newer code adds
+  precomputed buffers and an optional E04c sampler; the E04a/b fixed-reference
+  token equations are unchanged. Checkpoint loading reports only those new
+  buffers as missing and initializes them from the same Stage-1 checkpoint and
+  bank. The guardrail failure is well beyond CSV rounding uncertainty.
+
+### E04c preparation
+
+- Commits `79f2d45` and `0547d05` add deterministic, per-batch draws of four
+  distinct training events, rotating houses within each appliance. Stage-1
+  reference training houses and Stage-2 target training houses were checked
+  disjoint. A saved 56 MB event pool is read from the Stage-1 training houses;
+  validation continues to use the fixed reference bank.
+- The initial smoke run exposed a Stage-1/Stage-2 Python `model` import name
+  collision; storing the event pool in the bank resolved it. With the E03a
+  parent checkpoint loaded, a GPU forward/backward run produced finite loss,
+  `(1,1024,5)` power/state tensors and nonzero encoder gradient. Full E04c
+  training remains pending until the matched fixed-reference continuation is
+  specified from E04b.
+
+### E05/E06 code readiness
+
+- Commits `0b3cb82` and `eecafc6` add the predeclared shared query head,
+  one-hot control, and separate E06a/b/c switches. Synthetic GPU checks found
+  finite shared-head gradients for reference and one-hot branches. Query
+  permutation changed restored outputs by at most 0.0004 on a synthetic
+  window. E05 parameter counts were 1,063,688 (reference) and 963,675
+  (one-hot) before E04b parent initialization; the difference must be reported.
+- The zero-initialized E06c temporal filters reproduce the parent checkpoint's
+  synthetic output exactly (max difference 0); parameter count rises from
+  1,385,755 to 1,484,315 in that check. None of E05/E06 has a full validation
+  result yet, and no E06 trigger has been decided from test data.

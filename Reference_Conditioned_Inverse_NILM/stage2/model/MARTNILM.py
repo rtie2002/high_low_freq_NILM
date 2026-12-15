@@ -1627,9 +1627,10 @@ class MARTNILMAdapter(MARTNILMBaseAdapter):
         if isinstance(online, OnlineReferenceAttention):
             settings = self.model_cfg["architecture"]["reference_attention"]
             control = settings.get("freeze_encoder_always", False)
-            train_encoder = epoch >= int(settings.get("freeze_encoder_epochs", 5)) and not control
-            for parameter in online.encoder.parameters():
-                parameter.requires_grad_(train_encoder)
+            after_freeze = epoch >= int(settings.get("freeze_encoder_epochs", 5))
+            for name, parameter in online.encoder.named_parameters():
+                physical_head_only = control and name.startswith("physical_head.")
+                parameter.requires_grad_(after_freeze and (not control or physical_head_only))
 
     def configure_optimizer(self, model):
         online = getattr(model.backbone, "reference_attention", None)
