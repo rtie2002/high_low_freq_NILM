@@ -598,7 +598,7 @@ class ApplianceConditioning(nn.Module):
 class LocalReferenceAttention(nn.Module):
     """E02: attend from each appliance's temporal features to its own tokens."""
 
-    def __init__(self, token_groups, channels):
+    def __init__(self, token_groups, channels, trainable_tokens=False):
         super().__init__()
         self.query = nn.Linear(channels, 32)
         self.key = nn.Linear(68, 32)
@@ -610,7 +610,11 @@ class LocalReferenceAttention(nn.Module):
         self.token_names = []
         for index, tokens in enumerate(token_groups):
             name = f"tokens_{index}"
-            self.register_buffer(name, torch.as_tensor(tokens, dtype=torch.float32))
+            value = torch.as_tensor(tokens, dtype=torch.float32)
+            if trainable_tokens:
+                self.register_parameter(name, nn.Parameter(value))
+            else:
+                self.register_buffer(name, value)
             self.token_names.append(name)
 
     def forward(self, features):
@@ -1146,7 +1150,8 @@ def build_mart_nilm(
     dynamic = architecture.get("reference_attention") or {}
     if dynamic.get("enabled", False):
         backbone.reference_attention = LocalReferenceAttention(
-            dynamic["tokens"], backbone.hidden_channels
+            dynamic["tokens"], backbone.hidden_channels,
+            trainable_tokens=dynamic.get("trainable_tokens", False),
         )
     return MARTNILM(backbone=backbone, frontend=frontend)
 

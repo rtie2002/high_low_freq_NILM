@@ -33,6 +33,8 @@ def main():
     parser.add_argument("--signature-bank", type=Path,
                         help="E01 frozen training-house patch bank.")
     parser.add_argument("--token-bank", type=Path, help="E02 frozen local reference tokens.")
+    parser.add_argument("--memory-control", choices=("reference", "learned", "random"),
+                        default="reference")
     parser.add_argument("--skip-training-plots", action="store_true",
                         help="Save waveforms during final evaluation only.")
     args = parser.parse_args()
@@ -80,9 +82,16 @@ def main():
         }
     if args.token_bank is not None:
         token_bank = torch.load(args.token_bank, map_location="cpu", weights_only=True)
+        token_groups = token_bank["tokens"]
+        if args.memory_control != "reference":
+            generator = torch.Generator().manual_seed(args.seed or experiment["seed"])
+            token_groups = [torch.randn(group.shape, generator=generator) *
+                            group.std(dim=0, unbiased=False).clamp_min(1e-6) + group.mean(dim=0)
+                            for group in token_groups]
         model_config["architecture"]["reference_attention"] = {
             "enabled": True,
-            "tokens": [tokens.tolist() for tokens in token_bank["tokens"]],
+            "tokens": [tokens.tolist() for tokens in token_groups],
+            "trainable_tokens": args.memory_control == "learned",
         }
     merged = merge_configs(experiment, model_config)
     data_root = args.data_path or ROOT / experiment["data_root"]
