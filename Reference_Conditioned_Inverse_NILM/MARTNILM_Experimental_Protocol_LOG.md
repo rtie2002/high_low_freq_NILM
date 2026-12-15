@@ -48,3 +48,31 @@ diagnostic result, not a claim of causality. It supports the protocol's conclusi
 that static affine conditioning is not sufficient evidence of useful reference
 matching. The protocol therefore proceeds to E01 and does not promote D01/D02 as
 an architecture gate.
+
+## E01 — Registered design blocker (2026-12-15)
+
+The E01 implementation and fixed-bank builder were added and imported on the
+training device. E01 requires complete, non-padded patch lengths 8, 32 and 128
+for every appliance. The Stage-1 training-house event manifest does not satisfy
+that registered requirement:
+
+| Appliance | Events with length >= 8 | >= 32 | >= 128 |
+|---|---:|---:|---:|
+| Kettle | 5,657 | 42 | **0** |
+| Fridge | 53,011 | 52,824 | 27,607 |
+| Dishwasher | 527 | 527 | 527 |
+| Washing machine | 1,323 | 1,323 | 1,323 |
+| Microwave | 4,654 | 504 | 7 |
+
+The builder stopped rather than padding or fabricating a 128-sample kettle
+waveform. Therefore no E01 checkpoint or NILM metrics were produced. Continuing
+would require the research designer to authorize removing the 128-sample kettle
+scale, allowing a registered continuous-window extraction, or defining a common
+scale set per appliance. No such change was invented automatically.
+
+### Current stopping point
+
+D01 is complete and fully logged. E01 is blocked by the registered data
+constraint above. E02–E06 were not started, because proceeding would violate the
+protocol's requirement to stop at an unresolved design blocker rather than
+silently changing the experiment.
