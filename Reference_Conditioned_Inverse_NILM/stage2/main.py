@@ -47,11 +47,19 @@ def main():
                         help="E05: share one appliance feature and power/state head.")
     parser.add_argument("--onehot-query", action="store_true",
                         help="E05 control: use projected one-hot queries instead of reference events.")
+    parser.add_argument("--e06a", action="store_true",
+                        help="E06a: increase the existing ON power-loss weight by 0.25.")
+    parser.add_argument("--e06b", action="store_true",
+                        help="E06b: add 0.1 fridge-only false-positive state loss.")
+    parser.add_argument("--e06c", action="store_true",
+                        help="E06c: add zero-initialized residual temporal filters for dishwasher and washer.")
     parser.add_argument("--memory-control", choices=("reference", "learned", "random"),
                         default="reference")
     parser.add_argument("--skip-training-plots", action="store_true",
                         help="Save waveforms during final evaluation only.")
     args = parser.parse_args()
+    if sum((args.e06a, args.e06b, args.e06c)) > 1:
+        parser.error("E06 fixes are independent experiments; select only one")
 
     # Report settings are independent of datasets, normalization and model weights.
     raw_config = load_yaml(CONFIG)
@@ -120,6 +128,12 @@ def main():
             model_config["architecture"]["reference_attention"]["onehot_query"] = True
     if args.shared_query:
         model_config["architecture"]["shared_query_head"] = {"enabled": True}
+    if args.e06a:
+        model_config["loss"]["power_on_weight"] += 0.25
+    if args.e06b:
+        model_config["loss"]["e06b_fridge_fp_weight"] = 0.1
+    if args.e06c:
+        model_config["architecture"]["event_refinement"] = {"enabled": True}
     merged = merge_configs(experiment, model_config)
     data_root = args.data_path or ROOT / experiment["data_root"]
     adapter = MARTNILMAdapter(merged, data_root=str(data_root.resolve()))

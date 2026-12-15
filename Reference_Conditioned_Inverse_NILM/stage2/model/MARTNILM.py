@@ -1029,6 +1029,16 @@ class MARTNILMBackbone(nn.Module):
     def set_query_permutation(self, order):
         self.query_permutation_override = list(order) if order is not None else None
 
+    def enable_event_refinement(self, appliance_indices=(2, 3)):
+        """E06c: zero-initialized temporal residual for dishwasher and washer."""
+        self.event_refinement = nn.ModuleDict()
+        for index in appliance_indices:
+            layer = nn.Conv1d(self.hidden_channels, self.hidden_channels, 3,
+                              padding=16, dilation=16)
+            nn.init.zeros_(layer.weight)
+            nn.init.zeros_(layer.bias)
+            self.event_refinement[str(index)] = layer
+
     def forward(self, x, raw_input=None, alpha_one=None):
         # x: (B, T) or (B, C, T) or (B, T, C)
         if x.dim() == 2:
@@ -1111,6 +1121,10 @@ class MARTNILMBackbone(nn.Module):
                      if order is not None else self.reference_attention(feats))
         if self.cross_appliance_distill is not None:
             feats = self.cross_appliance_distill(feats)
+        if hasattr(self, "event_refinement"):
+            feats = [feature + self.event_refinement[str(index)](feature)
+                     if str(index) in self.event_refinement else feature
+                     for index, feature in enumerate(feats)]
         powers, states = [], []
         for index, f in enumerate(feats):
             if order is None:
@@ -1355,6 +1369,8 @@ def build_mart_nilm(
             )
     if (architecture.get("shared_query_head") or {}).get("enabled", False):
         backbone.enable_shared_query_head()
+    if (architecture.get("event_refinement") or {}).get("enabled", False):
+        backbone.enable_event_refinement()
     return MARTNILM(backbone=backbone, frontend=frontend)
 
 
@@ -1505,6 +1521,13 @@ class MARTNILMBaseAdapter(BaseNILMAdapter):
         if isinstance(online, OnlineReferenceAttention) and online.physical_weight:
             loss = loss + online.physical_weight * online.last_physical_loss
             consistency_logs["loss_reference_physical"] = float(online.last_physical_loss.detach())
+
+        fridge_fp_weight = float(self.model_cfg.get("loss", {}).get("e06b_fridge_fp_weight", 0.0))
+        if fridge_fp_weight:
+            fridge_off = 1.0 - z[:, :, 1]
+            fridge_fp = (fridge_off * state_prob[:, :, 1].square()).mean()
+            loss = loss + fridge_fp_weight * fridge_fp
+            consistency_logs["loss_e06b_fridge_fp"] = float(fridge_fp.detach())
 
         pred_state = torch.from_numpy(
             _pred_on_from_config(self, _to_numpy(power_pred), _to_numpy(state_prob))
