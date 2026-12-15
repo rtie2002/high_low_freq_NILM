@@ -125,4 +125,25 @@ registered 8/32/128 design and must be reported in every E01 comparison.
 - The main branch is worse than the existing baseline (MAE ~18.253 W,
   macro-F1 ~0.743). It is not promoted or tested on held-out houses.
 - Fifty validation waveform PNGs were saved. The E02 learned-memory and
-  fixed-random-memory controls remain outstanding; E03–E06 remain outstanding.
+  fixed-random-memory controls were subsequently run; E03–E06 remain outstanding.
+
+### E02 matched memory controls
+
+All three branches used seed 2026, 150 epochs, the same Stage-2 dataset,
+training objective, checkpoint rule and full validation evaluator. Their
+training-device result folders are under `results/protocol_20261215_E02/`.
+
+| Branch | Best epoch | Runtime | Validation MAE (W) | SAE (W) | Macro-F1 |
+|---|---:|---:|---:|---:|---:|
+| Real reference tokens | 133 | 10m 29s | 18.4071 | 13.3220 | 0.7385 |
+| Learned matched memory | 133 | 10m 27s | 18.0930 | 13.3171 | 0.7419 |
+| Fixed random matched memory | 135 | 10m 31s | 17.9123 | 12.8339 | 0.7372 |
+
+The real-reference branch does not beat either memory control on overall
+MAE and does not pass the baseline promotion gate. Random memory improves
+overall MAE against the baseline but lowers macro-F1, so it is not promoted.
+Each branch saved its checkpoint, validation metrics PNG/CSV, training curves,
+and 50 validation waveform figures. No held-out test was used for selection.
+The current champion remains the existing MART-NILM baseline. Proceed to E03
+as an independent branch; do not stack the failed E02 reference module onto
+the champion.
