@@ -56,8 +56,9 @@ def _bank_diagnostics(vectors: torch.Tensor):
     }
 
 
-def _affine_diagnostics(model, vectors):
+def _affine_diagnostics(model):
     conditioner = model.backbone.conditioner
+    vectors = conditioner.vectors
     with torch.no_grad():
         transformed = conditioner.affine(vectors.to(next(model.parameters()).device))
         gamma, beta = transformed.chunk(2, dim=1)
@@ -107,7 +108,7 @@ def main():
         missing, unexpected = model.load_state_dict(state, strict=False)
         if missing or unexpected:
             raise RuntimeError(f"{variant}: checkpoint mismatch missing={missing} unexpected={unexpected}")
-        diagnostics["variants"][variant] = _affine_diagnostics(model, vectors)
+        diagnostics["variants"][variant] = _affine_diagnostics(model)
         diagnostics["variants"][variant]["missing_keys"] = list(missing)
         diagnostics["variants"][variant]["unexpected_keys"] = list(unexpected)
 
