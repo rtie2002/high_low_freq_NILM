@@ -4,10 +4,15 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
 import torch
+
+# The script lives below ``stage2/diagnostics`` but imports the existing
+# stage2 modules as top-level modules, just like ``stage2/main.py``.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from config import load_single_config, load_yaml, merge_configs
 from model.MARTNILM import MARTNILMAdapter
