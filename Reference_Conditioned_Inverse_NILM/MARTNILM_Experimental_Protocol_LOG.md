@@ -162,3 +162,16 @@ the champion.
 - E03a has no final checkpoint or validation conclusion yet. On next check,
   inspect task state, `best.pt`, `training_history.csv`, and `loss_curve.png`
   before starting any dependent Stage-2 experiment.
+
+### E03a Stage-1 result and Stage-2 continuation
+
+- Scheduled Stage-1 task completed successfully (exit code 0); 16 epochs ran,
+  early stopping selected epoch 4. Validation CE was 0.27153 and macro-F1
+  0.89354; per-class F1: kettle 0.99875, fridge 0.94787, dishwasher 0.73124,
+  washer 0.79111, microwave 0.99875. This classifier score is diagnostic only.
+- Commit `cc3433b` enabled E03a local-feature token extraction. The frozen
+  training-house bank built successfully with counts `[58,64,64,64,57]`.
+- Stage-2 NILM training from the E03a bank was launched as Windows Scheduled
+  Task `NILM_E03a_Stage2_20261215`. Its run directory is
+  `results/protocol_20261215_E03a/stage2` on the training device. The task
+  reported `Running` at launch; no final NILM metrics exist yet.
