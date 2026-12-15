@@ -201,3 +201,52 @@ the champion.
   `results/protocol_20261215_E03b/stage1`. It reported `Running` at launch.
 - Await checkpoint, history, and task exit before building its frozen token
   bank and training the independent E03b Stage-2 branch.
+
+### E03b Stage-1 completion and Stage-2 training
+
+- Stage-1 task completed with exit code 0 after 22 epochs; validation selected
+  epoch 10. Best class-balanced validation objective was 0.2770625 and
+  diagnostic macro-F1 was 0.89247. The frozen bank contains
+  `[58, 64, 64, 64, 57]` training-house tokens by appliance.
+- Independent Stage-2 training was launched with seed 2026 and the baseline's
+  150-epoch budget as task `NILM_E03b_Stage2_20261215`. The run is under
+  `results/protocol_20261215_E03b/stage2` on the training device. Full
+  validation, per-appliance checks, and promotion decision are pending.
+
+### E03b final validation and gate
+
+- Stage-2 task completed with exit code 0: 150 epochs, 10m 55s, best epoch
+  135, 1.39M parameters. Full validation and 50 waveform PNGs were saved in
+  the E03b Stage-2 run directory.
+- Full validation overall: MAE 18.4689 W, SAE 13.5137 W, ON MAE 280.780 W,
+  AP 0.766, macro-F1 0.7374. Matched baseline: MAE 18.253 W, SAE 13.202 W,
+  ON MAE 286.255 W, AP 0.777, macro-F1 0.743. Overall MAE, SAE, AP, and F1
+  regress, so E03b is not promoted.
+- Per-class regressions include dishwasher MAE 35.630→38.105 W and AP
+  0.727→0.713, washer AP 0.936→0.926, microwave ON MAE 503.820→557.034 W
+  and F1 0.460→0.438. The E03b run was not evaluated on held-out test.
+
+## E03c — masked reconstruction encoder prepared (2026-12-15)
+
+- Commit `e1f4fc5` adds a third mask input channel, local linear
+  reconstruction head, contiguous eight-point masking until approximately
+  20% coverage, and masked-position Huber objective with coefficient 0.5.
+  Classification and physical regression use the unmasked signal with an
+  all-zero mask channel. The Stage-2 bank builder recognizes the new encoder.
+- Python syntax and a one-batch train/validation smoke test completed on the
+  required remote `nilm` environment and RTX 4090. The smoke test does not
+  produce a checkpoint or serve as a validation result.
+- Full E03c Stage-1 training was launched as Windows Scheduled Task
+  `NILM_E03c_Stage1_20261215`, under `results/protocol_20261215_E03c/stage1`.
+  It overlaps the end of E03b Stage-2 training; record measured runtimes with
+  this contention in mind. Stage-1 model selection still uses validation only.
+
+### E03c Stage-1 result and Stage-2 continuation
+
+- Stage-1 scheduled task completed with exit code 0 after 17 epochs. Best
+  class-balanced validation objective was 0.2763512 at epoch 5; diagnostic
+  macro-F1 was 0.90729. The frozen training-house bank built with counts
+  `[58, 64, 64, 64, 57]`.
+- Independent Stage-2 NILM training started as Windows Scheduled Task
+  `NILM_E03c_Stage2_20261215`, under `results/protocol_20261215_E03c/stage2`.
+  Full validation and promotion decision are pending; no held-out test was run.
