@@ -32,6 +32,7 @@ def main():
     parser.add_argument("--reference-bank", type=Path)
     parser.add_argument("--signature-bank", type=Path,
                         help="E01 frozen training-house patch bank.")
+    parser.add_argument("--token-bank", type=Path, help="E02 frozen local reference tokens.")
     parser.add_argument("--skip-training-plots", action="store_true",
                         help="Save waveforms during final evaluation only.")
     args = parser.parse_args()
@@ -76,6 +77,12 @@ def main():
             "enabled": True,
             "references": [[patches.tolist() for patches in scales]
                            for scales in signature_bank["references"]],
+        }
+    if args.token_bank is not None:
+        token_bank = torch.load(args.token_bank, map_location="cpu", weights_only=True)
+        model_config["architecture"]["reference_attention"] = {
+            "enabled": True,
+            "tokens": [tokens.tolist() for tokens in token_bank["tokens"]],
         }
     merged = merge_configs(experiment, model_config)
     data_root = args.data_path or ROOT / experiment["data_root"]

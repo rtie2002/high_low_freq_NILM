@@ -595,6 +595,41 @@ class ApplianceConditioning(nn.Module):
         ]
 
 
+class LocalReferenceAttention(nn.Module):
+    """E02: attend from each appliance's temporal features to its own tokens."""
+
+    def __init__(self, token_groups, channels):
+        super().__init__()
+        self.query = nn.Linear(channels, 32)
+        self.key = nn.Linear(68, 32)
+        self.value = nn.Linear(68, 32)
+        self.presence = nn.Linear(channels + 32, 1)
+        self.output = nn.Linear(32, channels)
+        nn.init.zeros_(self.output.weight)
+        nn.init.zeros_(self.output.bias)
+        self.token_names = []
+        for index, tokens in enumerate(token_groups):
+            name = f"tokens_{index}"
+            self.register_buffer(name, torch.as_tensor(tokens, dtype=torch.float32))
+            self.token_names.append(name)
+
+    def forward(self, features):
+        updated = []
+        for feature, name in zip(features, self.token_names):
+            tokens = getattr(self, name)
+            query = self.query(feature.transpose(1, 2))        # [B,T,32]
+            key = self.key(tokens)                             # [N,32]
+            value = self.value(tokens)                         # [N,32]
+            score = torch.matmul(query, key.T) / (32 ** 0.5)
+            # A null slot permits no reference to match the current point.
+            score = torch.cat((score, score.new_zeros(*score.shape[:-1], 1)), dim=-1)
+            attention = torch.softmax(score.float(), dim=-1).to(value.dtype)
+            memory = torch.matmul(attention[..., :-1], value)
+            gate = torch.sigmoid(self.presence(torch.cat((feature.transpose(1, 2), memory), -1)))
+            updated.append(feature + (gate * self.output(memory)).transpose(1, 2))
+        return updated
+
+
 class LocalSignatureAdapter(nn.Module):
     """E01: match aggregate patches to frozen training-house event patches.
 
@@ -889,6 +924,8 @@ class MARTNILMBackbone(nn.Module):
             feats = self.conditioner(feats)
         if hasattr(self, "signature_adapter"):
             feats = self.signature_adapter(feats, x)
+        if hasattr(self, "reference_attention"):
+            feats = self.reference_attention(feats)
         if self.cross_appliance_distill is not None:
             feats = self.cross_appliance_distill(feats)
         powers, states = [], []
@@ -1105,6 +1142,11 @@ def build_mart_nilm(
     if signature.get("enabled", False):
         backbone.signature_adapter = LocalSignatureAdapter(
             signature["references"], backbone.hidden_channels
+        )
+    dynamic = architecture.get("reference_attention") or {}
+    if dynamic.get("enabled", False):
+        backbone.reference_attention = LocalReferenceAttention(
+            dynamic["tokens"], backbone.hidden_channels
         )
     return MARTNILM(backbone=backbone, frontend=frontend)
 
