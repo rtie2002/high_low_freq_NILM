@@ -595,6 +595,74 @@ class ApplianceConditioning(nn.Module):
         ]
 
 
+class LocalSignatureAdapter(nn.Module):
+    """E01: match aggregate patches to frozen training-house event patches.
+
+    The matcher deliberately exposes twelve channels per appliance: top-3
+    difference-cosine mean/max plus local standard-deviation and peak
+    differences at lengths 8, 32 and 128.  A zero-initialised residual
+    projection keeps the module exactly inert at initialisation.
+    """
+
+    def __init__(self, references, channels):
+        super().__init__()
+        if len(references) != 5 or any(len(scales) != 3 for scales in references):
+            raise ValueError("E01 references must be [5 appliances][3 scales]")
+        self.scales = (8, 32, 128)
+        self.reference_names = []
+        for app, scales in enumerate(references):
+            for scale, patches in zip(self.scales, scales):
+                value = torch.as_tensor(patches, dtype=torch.float32)
+                if value.ndim != 2 or value.shape[1] != scale:
+                    raise ValueError(f"Invalid E01 patch shape for appliance {app}, scale {scale}: {tuple(value.shape)}")
+                name = f"reference_{app}_{scale}"
+                self.register_buffer(name, value)
+                self.reference_names.append(name)
+        self.adapter = nn.Sequential(
+            nn.Conv1d(channels + 12, 32, 1),
+            nn.ReLU(inplace=True),
+            nn.Conv1d(32, channels, 1),
+        )
+        nn.init.zeros_(self.adapter[-1].weight)
+        nn.init.zeros_(self.adapter[-1].bias)
+
+    @staticmethod
+    def _local_patches(signal, length):
+        left = length // 2
+        right = length - 1 - left
+        padded = F.pad(signal, (left, right), mode="replicate")
+        return padded.unfold(1, length, 1)
+
+    def forward(self, features, aggregate):
+        signal = aggregate[:, 0] if aggregate.dim() == 3 else aggregate
+        signature_list = []
+        name_index = 0
+        for app in range(5):
+            app_features = []
+            for length in self.scales:
+                patches = self._local_patches(signal, length)
+                reference = getattr(self, self.reference_names[name_index]).to(patches)
+                name_index += 1
+                patch_delta = patches[..., 1:] - patches[..., :-1]
+                reference_delta = reference[:, 1:] - reference[:, :-1]
+                patch_delta = F.normalize(patch_delta, dim=-1, eps=1e-6)
+                reference_delta = F.normalize(reference_delta, dim=-1, eps=1e-6)
+                cosine = torch.einsum("btl,kl->btk", patch_delta, reference_delta)
+                top = cosine.topk(min(3, cosine.shape[-1]), dim=-1).values
+                patch_std = patches.std(dim=-1)
+                patch_peak = patches.abs().amax(dim=-1)
+                ref_std = reference.std(dim=-1).mean()
+                ref_peak = reference.abs().amax(dim=-1).mean()
+                app_features.extend((top.mean(-1), top.amax(-1),
+                                     patch_std - ref_std, patch_peak - ref_peak))
+            signature = torch.stack(app_features, dim=1)  # [B, 12, T]
+            signature_list.append(signature)
+        updated = []
+        for feature, signature in zip(features, signature_list):
+            updated.append(feature + self.adapter(torch.cat([feature, signature], dim=1)))
+        return updated
+
+
 # ===========================================================================
 # The model. Read these two forwards. That is the whole graph.
 # ===========================================================================
@@ -819,6 +887,8 @@ class MARTNILMBackbone(nn.Module):
         ]  # A x (B, C, T_out)
         if hasattr(self, "conditioner"):
             feats = self.conditioner(feats)
+        if hasattr(self, "signature_adapter"):
+            feats = self.signature_adapter(feats, x)
         if self.cross_appliance_distill is not None:
             feats = self.cross_appliance_distill(feats)
         powers, states = [], []
@@ -1031,6 +1101,11 @@ def build_mart_nilm(
         backbone.conditioner = ApplianceConditioning(vectors, backbone.hidden_channels)
     elif mode != "none":
         raise ValueError(f"Unknown conditioning mode: {mode}")
+    signature = architecture.get("signature_matching") or {}
+    if signature.get("enabled", False):
+        backbone.signature_adapter = LocalSignatureAdapter(
+            signature["references"], backbone.hidden_channels
+        )
     return MARTNILM(backbone=backbone, frontend=frontend)
 
 

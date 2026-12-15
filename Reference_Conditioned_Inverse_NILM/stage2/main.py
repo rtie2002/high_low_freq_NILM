@@ -30,6 +30,8 @@ def main():
     parser.add_argument("--eval-splits", nargs="+")
     parser.add_argument("--conditioning", choices=("none", "reference", "id"), default="none")
     parser.add_argument("--reference-bank", type=Path)
+    parser.add_argument("--signature-bank", type=Path,
+                        help="E01 frozen training-house patch bank.")
     parser.add_argument("--skip-training-plots", action="store_true",
                         help="Save waveforms during final evaluation only.")
     args = parser.parse_args()
@@ -68,6 +70,13 @@ def main():
             raise ValueError(f"Reference order {actual} differs from Stage-2 order {expected}")
         conditioning["vectors"] = bank["vectors"].tolist()
     model_config["architecture"]["conditioning"] = conditioning
+    if args.signature_bank is not None:
+        signature_bank = torch.load(args.signature_bank, map_location="cpu", weights_only=True)
+        model_config["architecture"]["signature_matching"] = {
+            "enabled": True,
+            "references": [[patches.tolist() for patches in scales]
+                           for scales in signature_bank["references"]],
+        }
     merged = merge_configs(experiment, model_config)
     data_root = args.data_path or ROOT / experiment["data_root"]
     adapter = MARTNILMAdapter(merged, data_root=str(data_root.resolve()))
