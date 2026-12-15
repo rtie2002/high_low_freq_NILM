@@ -33,6 +33,14 @@ def main():
     parser.add_argument("--signature-bank", type=Path,
                         help="E01 frozen training-house patch bank.")
     parser.add_argument("--token-bank", type=Path, help="E02 frozen local reference tokens.")
+    parser.add_argument("--online-stage1-checkpoint", type=Path,
+                        help="E04: recompute tokens from Stage-1 reference waveforms during training.")
+    parser.add_argument("--init-checkpoint", type=Path,
+                        help="Initialize E04 from the selected E02/E03 Stage-2 checkpoint.")
+    parser.add_argument("--online-control", action="store_true",
+                        help="E04 control: keep the online reference encoder frozen throughout.")
+    parser.add_argument("--online-phys-weight", type=float, default=0.0,
+                        help="E04b: add 0.1 times the encoder physical-descriptor loss.")
     parser.add_argument("--memory-control", choices=("reference", "learned", "random"),
                         default="reference")
     parser.add_argument("--skip-training-plots", action="store_true",
@@ -93,6 +101,13 @@ def main():
             "tokens": [tokens.tolist() for tokens in token_groups],
             "trainable_tokens": args.memory_control == "learned",
         }
+        if args.online_stage1_checkpoint is not None:
+            model_config["architecture"]["reference_attention"].update({
+                "online_stage1_checkpoint": str(args.online_stage1_checkpoint.resolve()),
+                "token_bank_path": str(args.token_bank.resolve()),
+                "freeze_encoder_always": args.online_control,
+                "physical_weight": args.online_phys_weight,
+            })
     merged = merge_configs(experiment, model_config)
     data_root = args.data_path or ROOT / experiment["data_root"]
     adapter = MARTNILMAdapter(merged, data_root=str(data_root.resolve()))
@@ -105,7 +120,8 @@ def main():
     }, indent=2), encoding="utf-8")
 
     if args.mode in ("train", "train_evaluate"):
-        checkpoint = train_model(adapter, run_dir, epochs=args.epochs, seed=args.seed)
+        checkpoint = train_model(adapter, run_dir, epochs=args.epochs, seed=args.seed,
+                                 init_checkpoint=args.init_checkpoint)
         print(f"Saved checkpoint: {checkpoint}")
 
     if args.mode in ("evaluate", "train_evaluate"):

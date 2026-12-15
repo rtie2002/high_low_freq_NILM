@@ -1516,6 +1516,8 @@ def train_model(
         for epoch in range(epochs):
             epoch_no = epoch + 1
             epoch_tag = f"Epoch {epoch_no}/{epochs}"
+            if hasattr(adapter, "on_epoch_start"):
+                adapter.on_epoch_start(model, epoch)
 
             if hasattr(loss_fn, "lambda_domain"):
                 if da_freeze:

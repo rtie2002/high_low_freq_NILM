@@ -617,10 +617,11 @@ class LocalReferenceAttention(nn.Module):
                 self.register_buffer(name, value)
             self.token_names.append(name)
 
-    def forward(self, features):
+    def forward(self, features, token_groups=None):
         updated = []
-        for feature, name in zip(features, self.token_names):
-            tokens = getattr(self, name)
+        if token_groups is None:
+            token_groups = [getattr(self, name) for name in self.token_names]
+        for feature, tokens in zip(features, token_groups):
             query = self.query(feature.transpose(1, 2))        # [B,T,32]
             key = self.key(tokens)                             # [N,32]
             value = self.value(tokens)                         # [N,32]
@@ -632,6 +633,77 @@ class LocalReferenceAttention(nn.Module):
             gate = torch.sigmoid(self.presence(torch.cat((feature.transpose(1, 2), memory), -1)))
             updated.append(feature + (gate * self.output(memory)).transpose(1, 2))
         return updated
+
+
+class OnlineReferenceAttention(LocalReferenceAttention):
+    """E04: recompute reference tokens through the trainable Stage-1 encoder."""
+
+    def __init__(self, token_groups, channels, stage1_checkpoint, token_bank, physical_weight=0.0):
+        super().__init__(token_groups, channels)
+        import sys
+        from pathlib import Path
+
+        stage1_dir = Path(__file__).resolve().parents[2] / "stage1"
+        if str(stage1_dir) not in sys.path:
+            sys.path.insert(0, str(stage1_dir))
+        from e03_model import E03ReferenceEncoder
+
+        checkpoint = torch.load(stage1_checkpoint, map_location="cpu", weights_only=True)
+        architecture = checkpoint["architecture"]
+        self.encoder = E03ReferenceEncoder(
+            physical=architecture in ("e03b", "e03c"), masked=architecture == "e03c"
+        )
+        self.encoder.load_state_dict(checkpoint["model_state_dict"])
+        self.physical_weight = float(physical_weight)
+        if self.physical_weight and not hasattr(self.encoder, "physical_head"):
+            self.encoder.physical_head = nn.Sequential(
+                nn.Linear(128, 64), nn.ReLU(), nn.Linear(64, 6)
+            )
+        bank = torch.load(token_bank, map_location="cpu", weights_only=True)
+        if "event_power_watts" not in bank:
+            raise ValueError("Rebuild the token bank with event waveforms for E04")
+        self.event_names = []
+        offset = checkpoint["normalization"]["offset"]
+        scale = checkpoint["normalization"]["scale"]
+        for app, events in enumerate(bank["event_power_watts"]):
+            names = []
+            for event_index, raw in enumerate(events):
+                raw = torch.as_tensor(raw, dtype=torch.float32)
+                bins = min(raw.numel(), 16)
+                mean = F.adaptive_avg_pool1d(raw[None, None], bins).flatten()
+                peak = F.adaptive_max_pool1d(raw[None, None], bins).flatten()
+                std = torch.stack([chunk.std(unbiased=False) for chunk in torch.tensor_split(raw, bins)])
+                duration = torch.full((bins,), raw.numel() * 8.0)
+                physical = torch.stack((mean, std, peak, duration), dim=1)
+                physical = (physical - bank["physical_mean"]) / bank["physical_std"]
+                name = f"event_{app}_{event_index}"
+                self.register_buffer(name, (raw - offset) / scale)
+                self.register_buffer(name + "_physical", physical)
+                if self.physical_weight:
+                    self.register_buffer(name + "_target", bank["descriptor_targets"][app][event_index])
+                names.append(name)
+            self.event_names.append(names)
+
+    def forward(self, features):
+        token_groups = []
+        physical_losses = []
+        for names in self.event_names:
+            tokens = []
+            for name in names:
+                waveform = getattr(self, name)
+                local = self.encoder.local_features(waveform)
+                bins = min(waveform.numel(), 16)
+                descriptor = F.adaptive_avg_pool1d(local, bins).T
+                tokens.append(torch.cat((descriptor, getattr(self, name + "_physical")), dim=1))
+                if self.physical_weight:
+                    embedding = torch.cat((local.mean(-1), local.amax(-1)))
+                    physical_losses.append(F.huber_loss(
+                        self.encoder.physical_head(embedding), getattr(self, name + "_target")
+                    ))
+            token_groups.append(torch.cat(tokens, dim=0))
+        if self.physical_weight:
+            self.last_physical_loss = torch.stack(physical_losses).mean()
+        return super().forward(features, token_groups)
 
 
 class LocalSignatureAdapter(nn.Module):
@@ -1149,10 +1221,17 @@ def build_mart_nilm(
         )
     dynamic = architecture.get("reference_attention") or {}
     if dynamic.get("enabled", False):
-        backbone.reference_attention = LocalReferenceAttention(
-            dynamic["tokens"], backbone.hidden_channels,
-            trainable_tokens=dynamic.get("trainable_tokens", False),
-        )
+        if dynamic.get("online_stage1_checkpoint"):
+            backbone.reference_attention = OnlineReferenceAttention(
+                dynamic["tokens"], backbone.hidden_channels,
+                dynamic["online_stage1_checkpoint"], dynamic["token_bank_path"],
+                physical_weight=dynamic.get("physical_weight", 0.0),
+            )
+        else:
+            backbone.reference_attention = LocalReferenceAttention(
+                dynamic["tokens"], backbone.hidden_channels,
+                trainable_tokens=dynamic.get("trainable_tokens", False),
+            )
     return MARTNILM(backbone=backbone, frontend=frontend)
 
 
@@ -1299,6 +1378,11 @@ class MARTNILMBaseAdapter(BaseNILMAdapter):
                 ),
             }
 
+        online = getattr(model.backbone, "reference_attention", None)
+        if isinstance(online, OnlineReferenceAttention) and online.physical_weight:
+            loss = loss + online.physical_weight * online.last_physical_loss
+            consistency_logs["loss_reference_physical"] = float(online.last_physical_loss.detach())
+
         pred_state = torch.from_numpy(
             _pred_on_from_config(self, _to_numpy(power_pred), _to_numpy(state_prob))
         ).long()
@@ -1373,6 +1457,38 @@ class MARTNILMBaseAdapter(BaseNILMAdapter):
 
 class MARTNILMAdapter(MARTNILMBaseAdapter):
     name = "mart_nilm"
+
+    def on_epoch_start(self, model, epoch):
+        online = getattr(model.backbone, "reference_attention", None)
+        if isinstance(online, OnlineReferenceAttention):
+            control = self.model_cfg["architecture"]["reference_attention"].get("freeze_encoder_always", False)
+            train_encoder = epoch >= 5 and not control
+            for parameter in online.encoder.parameters():
+                parameter.requires_grad_(train_encoder)
+
+    def configure_optimizer(self, model):
+        online = getattr(model.backbone, "reference_attention", None)
+        if not isinstance(online, OnlineReferenceAttention):
+            return super().configure_optimizer(model)
+        encoder = list(online.encoder.parameters())
+        encoder_ids = {id(parameter) for parameter in encoder}
+        adapter = [parameter for parameter in online.parameters()
+                   if id(parameter) not in encoder_ids]
+        adapter_ids = {id(parameter) for parameter in adapter}
+        mart = [parameter for parameter in model.parameters()
+                if id(parameter) not in encoder_ids and id(parameter) not in adapter_ids]
+        optimizer = torch.optim.AdamW([
+            {"params": mart, "lr": 1e-4},
+            {"params": adapter, "lr": 3e-4},
+            {"params": encoder, "lr": 1e-5},
+        ], weight_decay=float(self.model_cfg["training"].get("weight_decay", 1e-4)))
+        schedule = self.model_cfg["training"]["lr_scheduler"]
+        scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
+            optimizer, mode="min", factor=float(schedule["factor"]),
+            patience=int(schedule["patience"]),
+            min_lr=[float(schedule["min_lr"]), float(schedule["min_lr"]), 1e-6],
+        )
+        return optimizer, scheduler
 
     def build_model(self, device):
         arch = dict(self.model_cfg["architecture"])

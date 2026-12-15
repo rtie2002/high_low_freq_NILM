@@ -26,9 +26,8 @@ def main():
         raise ValueError("Stage-1 manifest does not match checkpoint")
     train_houses = {tuple(h) for h in checkpoint["train_houses"]}
     events = training.load_reference_events(args.reference_root)
-    selected = select_references(
-        [e for e in events if e.house in train_houses], 4, checkpoint["seed"]
-    )
+    train_events = [e for e in events if e.house in train_houses]
+    selected = select_references(train_events, 4, checkpoint["seed"])
     if checkpoint.get("architecture") in ("e03a", "e03b", "e03c"):
         from e03_model import E03ReferenceEncoder
         model = E03ReferenceEncoder(physical=checkpoint["architecture"] in ("e03b", "e03c"),
@@ -63,11 +62,31 @@ def main():
     scale = physical.std(0, unbiased=False).clamp_min(1.0)
     token_groups = [torch.cat((group[:, :64], (group[:, 64:] - center) / scale), dim=1)
                     for group in token_groups]
+    if checkpoint.get("physical_mean") is None:
+        descriptors = training.physical_targets(
+            [torch.from_numpy(event.power_watts) for event in train_events],
+            {"offset": 0.0, "scale": 1.0},
+        )
+        descriptor_mean = descriptors.mean(0)
+        descriptor_std = descriptors.std(0, unbiased=False).clamp_min(1e-6)
+    else:
+        descriptor_mean = checkpoint["physical_mean"]
+        descriptor_std = checkpoint["physical_std"]
+    event_descriptors = [
+        (training.physical_targets(
+            [torch.from_numpy(event.power_watts) for event in group],
+            {"offset": 0.0, "scale": 1.0},
+        ) - descriptor_mean) / descriptor_std
+        for group in selected
+    ]
     args.output.parent.mkdir(parents=True, exist_ok=True)
     torch.save({"tokens": token_groups, "event_ids": [[e.event_id for e in group] for group in selected],
+                "event_power_watts": [[torch.from_numpy(e.power_watts).float() for e in group]
+                                       for group in selected],
                 "event_houses": [[e.house for e in group] for group in selected],
                 "manifest_sha256": manifest_hash, "physical_mean": center,
-                "physical_std": scale, "stage1_checkpoint": str(args.checkpoint)}, args.output)
+                "physical_std": scale, "descriptor_targets": event_descriptors,
+                "stage1_checkpoint": str(args.checkpoint)}, args.output)
     print("E02 token counts:", [len(group) for group in token_groups])
 
 
