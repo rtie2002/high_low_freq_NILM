@@ -41,6 +41,8 @@ def main():
                         help="E04 control: keep the online reference encoder frozen throughout.")
     parser.add_argument("--online-phys-weight", type=float, default=0.0,
                         help="E04b: add 0.1 times the encoder physical-descriptor loss.")
+    parser.add_argument("--online-resample-root", type=Path,
+                        help="E04c: resample four independent training-house events per batch.")
     parser.add_argument("--memory-control", choices=("reference", "learned", "random"),
                         default="reference")
     parser.add_argument("--skip-training-plots", action="store_true",
@@ -107,6 +109,8 @@ def main():
                 "token_bank_path": str(args.token_bank.resolve()),
                 "freeze_encoder_always": args.online_control,
                 "physical_weight": args.online_phys_weight,
+                "resample_root": str(args.online_resample_root.resolve()) if args.online_resample_root else None,
+                "resample_seed": args.seed or experiment["seed"],
             })
     merged = merge_configs(experiment, model_config)
     data_root = args.data_path or ROOT / experiment["data_root"]

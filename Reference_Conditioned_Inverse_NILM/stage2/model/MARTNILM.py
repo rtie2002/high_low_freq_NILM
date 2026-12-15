@@ -638,7 +638,8 @@ class LocalReferenceAttention(nn.Module):
 class OnlineReferenceAttention(LocalReferenceAttention):
     """E04: recompute reference tokens through the trainable Stage-1 encoder."""
 
-    def __init__(self, token_groups, channels, stage1_checkpoint, token_bank, physical_weight=0.0):
+    def __init__(self, token_groups, channels, stage1_checkpoint, token_bank,
+                 physical_weight=0.0, resample_root=None, seed=2026):
         super().__init__(token_groups, channels)
         import sys
         from pathlib import Path
@@ -647,6 +648,7 @@ class OnlineReferenceAttention(LocalReferenceAttention):
         if str(stage1_dir) not in sys.path:
             sys.path.insert(0, str(stage1_dir))
         from e03_model import E03ReferenceEncoder
+        import training as stage1_training
 
         checkpoint = torch.load(stage1_checkpoint, map_location="cpu", weights_only=True)
         architecture = checkpoint["architecture"]
@@ -663,42 +665,101 @@ class OnlineReferenceAttention(LocalReferenceAttention):
         if "event_power_watts" not in bank:
             raise ValueError("Rebuild the token bank with event waveforms for E04")
         self.event_names = []
-        offset = checkpoint["normalization"]["offset"]
-        scale = checkpoint["normalization"]["scale"]
+        self.register_buffer("power_offset", torch.as_tensor(checkpoint["normalization"]["offset"]))
+        self.register_buffer("power_scale", torch.as_tensor(checkpoint["normalization"]["scale"]))
+        self.register_buffer("physical_center", bank["physical_mean"])
+        self.register_buffer("physical_scale", bank["physical_std"])
+        if resample_root is not None:
+            self.register_buffer("descriptor_center", bank["descriptor_mean"])
+            self.register_buffer("descriptor_scale", bank["descriptor_std"])
+            allowed = {tuple(house) for house in checkpoint["train_houses"]}
+            pool = stage1_training.load_reference_events(Path(resample_root))
+            self.resample_pool = []
+            for app in range(5):
+                houses = {}
+                for event in pool:
+                    if event.class_id == app and event.house in allowed:
+                        houses.setdefault(event.house, []).append(torch.from_numpy(event.power_watts.copy()))
+                if sum(len(group) for group in houses.values()) < 4:
+                    raise ValueError(f"E04c needs four independent training events for appliance {app}")
+                self.resample_pool.append(list(houses.values()))
+            self.resample_generator = torch.Generator().manual_seed(int(seed))
+        else:
+            self.resample_pool = None
         for app, events in enumerate(bank["event_power_watts"]):
             names = []
             for event_index, raw in enumerate(events):
                 raw = torch.as_tensor(raw, dtype=torch.float32)
                 bins = min(raw.numel(), 16)
-                mean = F.adaptive_avg_pool1d(raw[None, None], bins).flatten()
-                peak = F.adaptive_max_pool1d(raw[None, None], bins).flatten()
-                std = torch.stack([chunk.std(unbiased=False) for chunk in torch.tensor_split(raw, bins)])
-                duration = torch.full((bins,), raw.numel() * 8.0)
-                physical = torch.stack((mean, std, peak, duration), dim=1)
-                physical = (physical - bank["physical_mean"]) / bank["physical_std"]
+                physical = self._physical_bins(raw, bins)
                 name = f"event_{app}_{event_index}"
-                self.register_buffer(name, (raw - offset) / scale)
+                self.register_buffer(name, (raw - self.power_offset) / self.power_scale)
                 self.register_buffer(name + "_physical", physical)
                 if self.physical_weight:
                     self.register_buffer(name + "_target", bank["descriptor_targets"][app][event_index])
                 names.append(name)
             self.event_names.append(names)
 
+    def _physical_bins(self, raw, bins):
+        mean = F.adaptive_avg_pool1d(raw[None, None], bins).flatten()
+        peak = F.adaptive_max_pool1d(raw[None, None], bins).flatten()
+        std = torch.stack([chunk.std(unbiased=False) for chunk in torch.tensor_split(raw, bins)])
+        duration = torch.full((bins,), raw.numel() * 8.0, device=raw.device)
+        return (torch.stack((mean, std, peak, duration), dim=1)
+                - self.physical_center) / self.physical_scale
+
+    def _descriptor(self, raw):
+        delta = torch.diff(raw)
+        values = torch.stack((
+            raw.new_tensor(raw.numel() * 8.0), raw.sum() * 8.0 / 3600.0,
+            raw.mean(), raw.amax(), raw.std(unbiased=False),
+            delta.abs().mean() if len(delta) else raw.new_zeros(()),
+        ))
+        return (torch.log1p(values) - self.descriptor_center) / self.descriptor_scale
+
+    def _sample_reference_groups(self, device):
+        groups = []
+        for house_groups in self.resample_pool:
+            house_order = torch.randperm(len(house_groups), generator=self.resample_generator).tolist()
+            used = set()
+            selected = []
+            for slot in range(4):
+                house_index = house_order[slot % len(house_order)]
+                events = house_groups[house_index]
+                available = [index for index in range(len(events)) if (house_index, index) not in used]
+                if not available:
+                    raise ValueError("E04c cannot draw four distinct events from the selected houses")
+                index = available[int(torch.randint(len(available), (1,), generator=self.resample_generator))]
+                used.add((house_index, index))
+                raw = events[index].to(device)
+                bins = min(raw.numel(), 16)
+                waveform = (raw - self.power_offset) / self.power_scale
+                physical = self._physical_bins(raw, bins)
+                target = self._descriptor(raw) if self.physical_weight else None
+                selected.append((waveform, physical, target))
+            groups.append(selected)
+        return groups
+
     def forward(self, features):
         token_groups = []
         physical_losses = []
-        for names in self.event_names:
+        if self.training and self.resample_pool is not None:
+            reference_groups = self._sample_reference_groups(features[0].device)
+        else:
+            reference_groups = [[(getattr(self, name), getattr(self, name + "_physical"),
+                                  getattr(self, name + "_target") if self.physical_weight else None)
+                                 for name in names] for names in self.event_names]
+        for group in reference_groups:
             tokens = []
-            for name in names:
-                waveform = getattr(self, name)
+            for waveform, physical, target in group:
                 local = self.encoder.local_features(waveform)
                 bins = min(waveform.numel(), 16)
                 descriptor = F.adaptive_avg_pool1d(local, bins).T
-                tokens.append(torch.cat((descriptor, getattr(self, name + "_physical")), dim=1))
+                tokens.append(torch.cat((descriptor, physical), dim=1))
                 if self.physical_weight:
                     embedding = torch.cat((local.mean(-1), local.amax(-1)))
                     physical_losses.append(F.huber_loss(
-                        self.encoder.physical_head(embedding), getattr(self, name + "_target")
+                        self.encoder.physical_head(embedding), target
                     ))
             token_groups.append(torch.cat(tokens, dim=0))
         if self.physical_weight:
@@ -1226,6 +1287,7 @@ def build_mart_nilm(
                 dynamic["tokens"], backbone.hidden_channels,
                 dynamic["online_stage1_checkpoint"], dynamic["token_bank_path"],
                 physical_weight=dynamic.get("physical_weight", 0.0),
+                resample_root=dynamic.get("resample_root"), seed=dynamic.get("resample_seed", 2026),
             )
         else:
             backbone.reference_attention = LocalReferenceAttention(

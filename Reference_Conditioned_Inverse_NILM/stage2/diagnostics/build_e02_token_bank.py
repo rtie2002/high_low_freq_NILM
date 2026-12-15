@@ -85,7 +85,8 @@ def main():
                                        for group in selected],
                 "event_houses": [[e.house for e in group] for group in selected],
                 "manifest_sha256": manifest_hash, "physical_mean": center,
-                "physical_std": scale, "descriptor_targets": event_descriptors,
+                "physical_std": scale, "descriptor_mean": descriptor_mean,
+                "descriptor_std": descriptor_std, "descriptor_targets": event_descriptors,
                 "stage1_checkpoint": str(args.checkpoint)}, args.output)
     print("E02 token counts:", [len(group) for group in token_groups])
 
