@@ -216,6 +216,7 @@ def main():
     parser.add_argument("--smoke", action="store_true", help="Run one train and one validation batch.")
     parser.add_argument("--check-data-only", action="store_true", help="Read data and print counts.")
     parser.add_argument("--run-dir", type=Path, help="Save this run's checkpoint and figures here.")
+    parser.add_argument("--e03a", action="store_true", help="Train the registered E03a CE-only encoder.")
     args = parser.parse_args()
     check_data_only = CHECK_DATA_ONLY or args.check_data_only
 
@@ -333,9 +334,13 @@ def main():
     )
 
     # Step 5. Create the model, classification loss, and optimizer.
-    model = ApplianceReferenceEncoder(
-        use_batch_norm=USE_BATCH_NORM, temporal_pooling=TEMPORAL_POOLING,
-    ).to(device)
+    if args.e03a:
+        from e03_model import E03ReferenceEncoder
+        model = E03ReferenceEncoder().to(device)
+    else:
+        model = ApplianceReferenceEncoder(
+            use_batch_norm=USE_BATCH_NORM, temporal_pooling=TEMPORAL_POOLING,
+        ).to(device)
     loss_function = nn.CrossEntropyLoss()
     optimizer = torch.optim.AdamW(model.parameters(), lr=LEARNING_RATE, weight_decay=WEIGHT_DECAY)
     scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
@@ -427,6 +432,7 @@ def main():
                     "val_confusion_matrix": validation_confusion,
                     "use_batch_norm": USE_BATCH_NORM,
                     "temporal_pooling": TEMPORAL_POOLING,
+                    "architecture": "e03a" if args.e03a else "original",
                     "train_houses": sorted({event.house for event in train_events}),
                     "validation_houses": sorted({event.house for event in validation_events}),
                     "validation_event_ids": [event.event_id for event in validation_events],
