@@ -356,3 +356,8 @@ the champion.
 ### E04c fixed-reference task interruption
 
 - `NILM_E04c_Fixed_20261215` stopped advancing after epoch 43 while its process CPU time remained unchanged for several minutes. Five concurrent tasks held about 23.6/24.6 GB of RTX 4090 memory. Stopping only this stalled Scheduled Task released about 11 GB and E04 control resumed advancing. The partial run is preserved and is **not** treated as a completed matched-budget control. A fresh fixed-reference task from the same E04b parent is required after GPU capacity is available; no completed experiment will be repeated.
+
+### E06c completed validation
+
+- `NILM_E06c_20261215` finished successfully after 117 epochs (best epoch 62; 13m16s reported GPU training runtime). It used the original MART-NILM seed-2026 checkpoint and the registered zero-initialized residual temporal filters, not E04 changes. Saved `best.pt`, `validation_metrics.csv/.png`, `validation_predictions.npz`, 50 waveform PNGs and scenario diagnostics under `results/protocol_20261215_E06c` on the training machine.
+- Overall baseline→E06c: MAE 18.253→17.571 W, SAE 13.202→12.604 W, AP 0.777→0.788, F1 0.743→0.749, but ON MAE **286.255→303.101 W**. Microwave ON MAE 503.820→565.382 W; kettle and dishwasher ON MAE also rise. REFIT dishwasher event IoU improves 0.480130→0.507762 over 36 events, but REFIT microwave IoU falls 0.505834→0.426088 over 94 events. E06c fails the overall and per-appliance guardrails and is not promoted. Original baseline remains champion. No test evaluation.
