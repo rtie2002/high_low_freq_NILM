@@ -208,6 +208,43 @@ def evaluate(model, loader, loss_function, device, batch_limit=None):
     return loss_sum / event_count, accuracy, f1_by_class.tolist(), confusion.tolist()
 
 
+def physical_targets(waveforms, normalization):
+    """Six log physical descriptors from normalized event waveforms."""
+    out = []
+    for waveform in waveforms:
+        watts = (waveform * normalization["scale"] + normalization["offset"]).clamp_min(0)
+        delta = torch.diff(watts)
+        values = torch.stack((
+            watts.new_tensor(len(watts) * SAMPLE_SECONDS),
+            watts.sum() * SAMPLE_SECONDS / 3600,
+            watts.mean(), watts.amax(), watts.std(unbiased=False),
+            delta.abs().mean() if len(delta) else watts.new_zeros(()),
+        ))
+        out.append(torch.log1p(values))
+    return torch.stack(out)
+
+
+def evaluate_e03b(model, loader, normalization, physical_mean, physical_std, device, batch_limit=None):
+    model.eval()
+    losses = torch.zeros(5, device=device)
+    counts = torch.zeros(5, device=device)
+    confusion = torch.zeros((5, 5), dtype=torch.long, device=device)
+    with torch.no_grad():
+        for waveforms, labels in islice(loader, batch_limit):
+            waveforms = [w.to(device) for w in waveforms]
+            labels = labels.to(device)
+            embedding, logits = model(waveforms)
+            target = (physical_targets(waveforms, normalization) - physical_mean) / physical_std
+            ce = nn.functional.cross_entropy(logits, labels, reduction="none")
+            phys = nn.functional.huber_loss(model.physical_head(embedding), target, reduction="none").mean(1)
+            losses.scatter_add_(0, labels, ce + 0.5 * phys)
+            counts.scatter_add_(0, labels, torch.ones_like(ce))
+            confusion += torch.bincount(labels * 5 + logits.argmax(1), minlength=25).reshape(5, 5)
+    f1 = 2 * confusion.diag() / (confusion.sum(0) + confusion.sum(1)).clamp_min(1)
+    accuracy = confusion.diag().sum().item() / confusion.sum().item()
+    return (losses / counts.clamp_min(1)).mean().item(), accuracy, f1.tolist(), confusion.tolist()
+
+
 # ============================================================
 # Main program: read -> split -> normalize -> train -> save.
 # ============================================================
@@ -217,6 +254,7 @@ def main():
     parser.add_argument("--check-data-only", action="store_true", help="Read data and print counts.")
     parser.add_argument("--run-dir", type=Path, help="Save this run's checkpoint and figures here.")
     parser.add_argument("--e03a", action="store_true", help="Train the registered E03a CE-only encoder.")
+    parser.add_argument("--e03b", action="store_true", help="Train E03b with a physical descriptor head.")
     args = parser.parse_args()
     check_data_only = CHECK_DATA_ONLY or args.check_data_only
 
@@ -334,14 +372,22 @@ def main():
     )
 
     # Step 5. Create the model, classification loss, and optimizer.
-    if args.e03a:
+    if args.e03a or args.e03b:
         from e03_model import E03ReferenceEncoder
-        model = E03ReferenceEncoder().to(device)
+        model = E03ReferenceEncoder(physical=args.e03b).to(device)
     else:
         model = ApplianceReferenceEncoder(
             use_batch_norm=USE_BATCH_NORM, temporal_pooling=TEMPORAL_POOLING,
         ).to(device)
     loss_function = nn.CrossEntropyLoss()
+    if args.e03b:
+        # Training houses alone define the six descriptor z-scores.
+        descriptor = physical_targets(
+            [torch.from_numpy(e.power_watts) for e in train_events],
+            {"offset": 0.0, "scale": 1.0},
+        )
+        physical_mean = descriptor.mean(0).to(device)
+        physical_std = descriptor.std(0, unbiased=False).clamp_min(1e-6).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=LEARNING_RATE, weight_decay=WEIGHT_DECAY)
     scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
         optimizer, mode="min", factor=LR_REDUCE_FACTOR, patience=LR_PATIENCE,
@@ -376,8 +422,11 @@ def main():
             true_classes = true_classes.to(device)
 
             optimizer.zero_grad(set_to_none=True)  # Clear gradients from the previous batch.
-            _, class_scores = model(waveforms)    # Forward pass: predict five scores per event.
-            loss = loss_function(class_scores, true_classes)  # Compare scores with true labels.
+            embedding, class_scores = model(waveforms)
+            loss = loss_function(class_scores, true_classes)
+            if args.e03b:
+                target = (physical_targets(waveforms, normalization) - physical_mean) / physical_std
+                loss = loss + 0.5 * nn.functional.huber_loss(model.physical_head(embedding), target)
             loss.backward()                       # Compute the gradient of the loss for each weight.
             optimizer.step()                      # AdamW uses those gradients to update the weights.
 
@@ -387,9 +436,14 @@ def main():
         train_loss = train_loss_sum / train_event_count
 
         # Step 7. Measure loss and accuracy on held-out houses.
-        validation_loss, validation_accuracy, validation_f1, validation_confusion = evaluate(
-            model, validation_loader, loss_function, device, batch_limit
-        )
+        if args.e03b:
+            validation_loss, validation_accuracy, validation_f1, validation_confusion = evaluate_e03b(
+                model, validation_loader, normalization, physical_mean, physical_std, device, batch_limit
+            )
+        else:
+            validation_loss, validation_accuracy, validation_f1, validation_confusion = evaluate(
+                model, validation_loader, loss_function, device, batch_limit
+            )
         if not np.isfinite(validation_loss):
             raise ValueError("Validation loss is not finite. Check the input waveforms and Z-score.")
         validation_macro_f1 = sum(validation_f1) / len(APPLIANCES)
@@ -432,7 +486,9 @@ def main():
                     "val_confusion_matrix": validation_confusion,
                     "use_batch_norm": USE_BATCH_NORM,
                     "temporal_pooling": TEMPORAL_POOLING,
-                    "architecture": "e03a" if args.e03a else "original",
+                    "architecture": "e03b" if args.e03b else ("e03a" if args.e03a else "original"),
+                    "physical_mean": physical_mean.cpu() if args.e03b else None,
+                    "physical_std": physical_std.cpu() if args.e03b else None,
                     "train_houses": sorted({event.house for event in train_events}),
                     "validation_houses": sorted({event.house for event in validation_events}),
                     "validation_event_ids": [event.event_id for event in validation_events],

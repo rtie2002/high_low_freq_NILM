@@ -175,3 +175,15 @@ the champion.
   Task `NILM_E03a_Stage2_20261215`. Its run directory is
   `results/protocol_20261215_E03a/stage2` on the training device. The task
   reported `Running` at launch; no final NILM metrics exist yet.
+
+### E03a final validation and gate
+
+- Stage-2 scheduled task completed successfully (exit code 0): 150 epochs,
+  9m 0s, best epoch 120, 1.39M parameters; full validation and 50 waveform
+  PNGs were generated under `results/protocol_20261215_E03a/stage2`.
+- Full validation overall: MAE 17.4058 W, SAE 12.1622 W, macro-F1 0.7415.
+  The matched baseline CSV reports MAE 18.253 W, macro-F1 0.743.
+- Per-class guardrails fail despite improved overall MAE: washer MAE rises
+  14.246→14.962 W and F1 falls 0.868→0.847; microwave ON MAE rises
+  503.820→547.078 W; kettle MAE rises 9.060→9.335 W. E03a is not
+  promoted. No held-out test was run. Proceed to E03b as a separate branch.

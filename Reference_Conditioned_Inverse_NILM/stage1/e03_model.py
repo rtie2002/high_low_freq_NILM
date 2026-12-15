@@ -18,7 +18,7 @@ class ResidualBlock(nn.Module):
 class E03ReferenceEncoder(nn.Module):
     """Input one normalized event [L]; return a 128-D vector and class scores."""
 
-    def __init__(self):
+    def __init__(self, physical=False):
         super().__init__()
         self.features = nn.Sequential(
             nn.Conv1d(2, 64, 5, padding=2),
@@ -26,6 +26,8 @@ class E03ReferenceEncoder(nn.Module):
             *(ResidualBlock(d) for d in (1, 2, 4, 8, 16, 32)),
         )
         self.classifier = nn.Linear(128, 5)
+        if physical:
+            self.physical_head = nn.Sequential(nn.Linear(128, 64), nn.ReLU(), nn.Linear(64, 6))
 
     def local_features(self, power):
         delta = torch.diff(power, prepend=power[:1])
