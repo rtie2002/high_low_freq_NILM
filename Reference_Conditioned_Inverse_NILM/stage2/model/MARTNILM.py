@@ -648,7 +648,6 @@ class OnlineReferenceAttention(LocalReferenceAttention):
         if str(stage1_dir) not in sys.path:
             sys.path.insert(0, str(stage1_dir))
         from e03_model import E03ReferenceEncoder
-        import training as stage1_training
 
         checkpoint = torch.load(stage1_checkpoint, map_location="cpu", weights_only=True)
         architecture = checkpoint["architecture"]
@@ -670,19 +669,20 @@ class OnlineReferenceAttention(LocalReferenceAttention):
         self.register_buffer("physical_center", bank["physical_mean"])
         self.register_buffer("physical_scale", bank["physical_std"])
         if resample_root is not None:
+            if Path(resample_root).resolve() != Path(bank["reference_root"]).resolve():
+                raise ValueError("E04c reference root differs from its saved event pool")
             self.register_buffer("descriptor_center", bank["descriptor_mean"])
             self.register_buffer("descriptor_scale", bank["descriptor_std"])
-            allowed = {tuple(house) for house in checkpoint["train_houses"]}
-            pool = stage1_training.load_reference_events(Path(resample_root))
-            self.resample_pool = []
-            for app in range(5):
-                houses = {}
-                for event in pool:
-                    if event.class_id == app and event.house in allowed:
-                        houses.setdefault(event.house, []).append(torch.from_numpy(event.power_watts.copy()))
-                if sum(len(group) for group in houses.values()) < 4:
+            if "pool_power_watts" not in bank:
+                raise ValueError("Rebuild E04c token bank with --include-resample-pool")
+            if {tuple(h) for group in bank["pool_houses"] for h in group} - {
+                tuple(h) for h in checkpoint["train_houses"]
+            }:
+                raise ValueError("E04c pool contains a house outside Stage-1 training")
+            self.resample_pool = bank["pool_power_watts"]
+            for app, groups in enumerate(self.resample_pool):
+                if sum(len(group) for group in groups) < 4:
                     raise ValueError(f"E04c needs four independent training events for appliance {app}")
-                self.resample_pool.append(list(houses.values()))
             self.resample_generator = torch.Generator().manual_seed(int(seed))
         else:
             self.resample_pool = None

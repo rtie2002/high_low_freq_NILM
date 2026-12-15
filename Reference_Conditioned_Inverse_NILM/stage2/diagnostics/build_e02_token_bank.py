@@ -18,6 +18,8 @@ def main():
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--reference-root", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--include-resample-pool", action="store_true",
+                        help="E04c: save all Stage-1 training-house events for balanced draws.")
     args = parser.parse_args()
 
     checkpoint = torch.load(args.checkpoint, map_location="cpu", weights_only=True)
@@ -79,6 +81,17 @@ def main():
         ) - descriptor_mean) / descriptor_std
         for group in selected
     ]
+    pool_houses = []
+    pool_power = []
+    if args.include_resample_pool:
+        for app in range(5):
+            houses = sorted({event.house for event in train_events if event.class_id == app})
+            pool_houses.append(houses)
+            pool_power.append([
+                [torch.from_numpy(event.power_watts.copy()) for event in train_events
+                 if event.class_id == app and event.house == house]
+                for house in houses
+            ])
     args.output.parent.mkdir(parents=True, exist_ok=True)
     torch.save({"tokens": token_groups, "event_ids": [[e.event_id for e in group] for group in selected],
                 "event_power_watts": [[torch.from_numpy(e.power_watts).float() for e in group]
@@ -87,6 +100,8 @@ def main():
                 "manifest_sha256": manifest_hash, "physical_mean": center,
                 "physical_std": scale, "descriptor_mean": descriptor_mean,
                 "descriptor_std": descriptor_std, "descriptor_targets": event_descriptors,
+                "pool_houses": pool_houses, "pool_power_watts": pool_power,
+                "reference_root": str(args.reference_root.resolve()),
                 "stage1_checkpoint": str(args.checkpoint)}, args.output)
     print("E02 token counts:", [len(group) for group in token_groups])
 
