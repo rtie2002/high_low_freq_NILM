@@ -147,3 +147,18 @@ and 50 validation waveform figures. No held-out test was used for selection.
 The current champion remains the existing MART-NILM baseline. Proceed to E03
 as an independent branch; do not stack the failed E02 reference module onto
 the champion.
+
+## E03a — long-context encoder started (2026-12-15)
+
+- Commit `542d388` adds the registered two-channel power/delta encoder with
+  six residual dilated blocks (`1,2,4,8,16,32`), 131-point receptive field,
+  global mean/max pooling and the CE classifier. Existing Stage-1 training
+  uses the same house-disjoint splits, balanced sampler, shared training-only
+  z-score, optimizer and validation checkpoint rule.
+- The CUDA smoke run completed one train and validation batch without error.
+- Full E03a training was launched on the training machine as Windows Scheduled
+  Task `NILM_E03a_20261215`, with output under
+  `results/protocol_20261215_E03a/stage1`. Task state was `Running` at launch.
+- E03a has no final checkpoint or validation conclusion yet. On next check,
+  inspect task state, `best.pt`, `training_history.csv`, and `loss_curve.png`
+  before starting any dependent Stage-2 experiment.
