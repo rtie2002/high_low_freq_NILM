@@ -379,3 +379,20 @@ the champion.
 - The required dataset-separated check rejected it: REFIT macro averages changed MAE 17.6985→15.9582 W, ON MAE 281.971→270.668 W, AP 0.78595→0.79379 and F1 0.74971→0.76121; UK-DALE changed MAE 23.7956→24.5707 W, ON MAE 371.679→430.498 W, AP 0.73271→0.74097 and F1 0.62316→0.58615. The UK-DALE ON-MAE and F1 regressions exceed the protocol guardrail. E04c is not promoted.
 - All registered E03–E06 branches now have a validation conclusion. The original MART-NILM seed-2026 baseline remains locked as champion; no candidate met the two-dataset and scenario-level promotion rule. Held-out test reporting uses the existing baseline test evaluation only, after this validation lock; no candidate test results were used for selection.
 - Locked-baseline held-out test summary from `stage2/runs/baseline_exact_seed2026/test`: UK-DALE House 2 overall MAE 7.407 W, SAE 5.286 W, ON MAE 170.049 W, AP 0.935, F1 0.879; REFIT House 20 overall MAE 11.133 W, SAE 6.245 W, ON MAE 310.332 W, AP 0.742, F1 0.697. Per-appliance test CSVs and waveforms remain under the same run directory. These numbers are report-only and were not used to choose the champion.
+
+### E04, E05 and E06 held-out test evaluation (2026-12-17)
+
+The user explicitly requested a complete test comparison. The validation-selected checkpoint for each experiment was evaluated once on UK-DALE House 2 and REFIT House 20. Test results were not used to tune, select, or modify any model.
+
+| Dataset | Model | MAE (W) | SAE (W) | ON MAE (W) | AP | F1 |
+|---|---|---:|---:|---:|---:|---:|
+| UK-DALE House 2 | MART-NILM baseline | 7.407 | 5.286 | 170.049 | 0.935 | 0.879 |
+| UK-DALE House 2 | E04 fixed reference | 7.848 | 5.703 | 161.833 | 0.930 | 0.805 |
+| UK-DALE House 2 | E05 shared reference decoder | 7.940 | 5.529 | 159.958 | 0.930 | 0.784 |
+| UK-DALE House 2 | E06 temporal refinement | 8.441 | 6.679 | 160.000 | 0.934 | 0.803 |
+| REFIT House 20 | MART-NILM baseline | 11.133 | 6.245 | 310.332 | 0.742 | 0.697 |
+| REFIT House 20 | E04 fixed reference | 12.256 | 7.561 | 279.182 | 0.732 | 0.631 |
+| REFIT House 20 | E05 shared reference decoder | 12.670 | 7.825 | 273.073 | 0.727 | 0.611 |
+| REFIT House 20 | E06 temporal refinement | 12.524 | 7.893 | 274.995 | 0.752 | 0.621 |
+
+All three candidates have higher overall MAE and lower F1 than the baseline on both held-out houses. They reduce ON MAE, but that reduction does not compensate for the losses in overall reconstruction and state detection. The complete paper-style comparison is saved in `results/E04_E05_E06_test_comparison_20261217/full_test_comparison.png`; the machine-readable values are in `full_test_comparison.csv`. Per-experiment raw metrics and waveform figures are in the same result folder.
