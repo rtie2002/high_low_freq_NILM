@@ -42,7 +42,8 @@ def main():
             for field in ("sample_index", "y_true_watts", "y_pred_watts", "y_true_on",
                           "y_pred_on", "y_pred_state_prob", "csv_timesteps", "segment_ids"):
                 data = getattr(bundle, field)
-                fields[field] = data[mask] if data is not None else None
+                fields[field] = (data[mask] if data is not None and len(data) == len(mask)
+                                 else data)
             part = replace(bundle, **fields)
             scores = evaluate_bundle(
                 part,
