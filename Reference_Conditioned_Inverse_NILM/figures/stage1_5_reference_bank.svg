@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <rect width="1600" height="900" fill="#ffffff"/>
+  <style>
+    .title { font: 700 42px Arial, sans-serif; fill:#111; }
+    .head { font: 700 25px Arial, sans-serif; fill:#111; }
+    .body { font: 24px Arial, sans-serif; fill:#111; }
+    .small { font: 20px Arial, sans-serif; fill:#222; }
+    .math { font: 27px 'Times New Roman', serif; fill:#111; }
+    .box { fill:#f4f7fa; stroke:#4b6275; stroke-width:2; }
+    .blue { fill:#dceaf2; stroke:#4b8aa8; stroke-width:2; }
+    .green { fill:#e5f0e5; stroke:#6f9b73; stroke-width:2; }
+    .purple { fill:#eee5f4; stroke:#8965a3; stroke-width:2; }
+    .orange { fill:#f8eadb; stroke:#b57935; stroke-width:2; }
+    .arrow { stroke:#333; stroke-width:3; fill:none; marker-end:url(#arrow); }
+  </style>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L9,3 L0,6 z" fill="#333"/>
+    </marker>
+  </defs>
+
+  <text x="48" y="66" class="title">Stage 1.5: Multi-Prototype Reference Bank</text>
+  <line x1="48" y1="86" x2="1552" y2="86" stroke="#e57936" stroke-width="4"/>
+
+  <text x="62" y="135" class="head">Step 1: Encode training appliance events</text>
+  <text x="62" y="175" class="body">For appliance i, collect Nᵢ ON activations from training houses only</text>
+  <text x="62" y="224" class="math">Aᵢ = { aᵢ⁽¹⁾, aᵢ⁽²⁾, …, aᵢ⁽ᴺⁱ⁾ }</text>
+  <text x="62" y="270" class="body">The frozen Stage 1 encoder maps each activation to 128 dimensions</text>
+  <text x="62" y="315" class="math">eᵢ⁽ⁿ⁾ = Normalize( Ê₁( aᵢ⁽ⁿ⁾ ) ) ∈ ℝ¹²⁸</text>
+
+  <rect x="62" y="360" width="330" height="225" rx="12" class="blue"/>
+  <text x="92" y="405" class="head">Training events</text>
+  <text x="100" y="450" class="math">aᵢ⁽¹⁾</text>
+  <text x="100" y="493" class="math">aᵢ⁽²⁾</text>
+  <text x="100" y="536" class="math">⋮</text>
+  <text x="100" y="570" class="math">aᵢ⁽ᴺⁱ⁾</text>
+  <path d="M415 473 L505 473" class="arrow"/>
+  <rect x="510" y="360" width="300" height="225" rx="12" class="green"/>
+  <text x="555" y="415" class="head">Frozen Stage 1</text>
+  <text x="570" y="460" class="body">encoder Ê₁</text>
+  <text x="552" y="515" class="math">eᵢ⁽ⁿ⁾ ∈ ℝ¹²⁸</text>
+  <path d="M832 473 L922 473" class="arrow"/>
+  <rect x="927" y="360" width="280" height="225" rx="12" class="purple"/>
+  <text x="983" y="415" class="head">Normalize</text>
+  <text x="964" y="466" class="math">∥eᵢ⁽ⁿ⁾∥₂ = 1</text>
+  <text x="958" y="525" class="small">unit embedding vectors</text>
+
+  <text x="62" y="650" class="head">Step 2: Cluster each appliance separately</text>
+  <text x="62" y="690" class="body">Apply K-means with K = 4 to the unit embeddings of appliance i</text>
+  <text x="62" y="736" class="math">{eᵢ⁽ⁿ⁾}  →  Cᵢ,₁, Cᵢ,₂, Cᵢ,₃, Cᵢ,₄</text>
+  <text x="62" y="780" class="small">Euclidean K-means on unit vectors corresponds to cosine-similarity grouping</text>
+
+  <text x="1265" y="135" class="head">Step 3: Compute prototype centres</text>
+  <text x="1265" y="194" class="math">cᵢ,ₖ = Normalize(</text>
+  <text x="1430" y="194" class="math">1</text>
+  <line x1="1424" y1="202" x2="1451" y2="202" stroke="#111" stroke-width="1.5"/>
+  <text x="1429" y="225" class="small">|Cᵢ,ₖ|</text>
+  <text x="1462" y="194" class="math">Σ eᵢ⁽ⁿ⁾ )</text>
+  <text x="1265" y="260" class="small">One normalized centre represents one activation mode</text>
+  <rect x="1265" y="310" width="260" height="190" rx="12" class="orange"/>
+  <text x="1300" y="355" class="head">Appliance i</text>
+  <text x="1310" y="405" class="math">cᵢ,₁</text>
+  <text x="1310" y="440" class="math">cᵢ,₂</text>
+  <text x="1310" y="475" class="math">cᵢ,₃</text>
+  <text x="1405" y="405" class="math">cᵢ,₄</text>
+  <path d="M1395 520 L1395 600" class="arrow"/>
+  <text x="1265" y="650" class="head">Final reference bank</text>
+  <text x="1265" y="700" class="math">C = [ C₁ ; C₂ ; C₃ ; C₄ ; C₅ ]</text>
+  <text x="1265" y="748" class="math">C ∈ ℝ⁵×⁴×¹²⁸</text>
+  <text x="1265" y="795" class="small">4 fixed prototypes for each of 5 appliances</text>
+
+  <path d="M1207 473 L1245 473 L1245 350 L1260 350" class="arrow"/>
+  <text x="820" y="850" class="small">Built once after Stage 1, using training houses only. Validation and test houses never enter the bank.</text>
+</svg>
