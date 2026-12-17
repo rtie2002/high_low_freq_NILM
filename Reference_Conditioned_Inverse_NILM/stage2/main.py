@@ -28,7 +28,7 @@ def main():
     parser.add_argument("--epochs", type=int)
     parser.add_argument("--seed", type=int)
     parser.add_argument("--eval-splits", nargs="+")
-    parser.add_argument("--conditioning", choices=("none", "reference", "id"), default="none")
+    parser.add_argument("--conditioning", choices=("none", "reference", "id", "prototype"), default="none")
     parser.add_argument("--reference-bank", type=Path)
     parser.add_argument("--signature-bank", type=Path,
                         help="E01 frozen training-house patch bank.")
@@ -87,7 +87,7 @@ def main():
     if args.skip_training_plots:
         model_config["training"]["plots"]["enabled"] = False
     conditioning = {"mode": args.conditioning}
-    if args.conditioning == "reference":
+    if args.conditioning in ("reference", "prototype"):
         if args.reference_bank is None:
             parser.error("--reference-bank is required for reference conditioning")
         bank = torch.load(args.reference_bank, map_location="cpu", weights_only=True)
@@ -95,7 +95,10 @@ def main():
         actual = tuple(name.replace("_", "") for name in bank["appliances"])
         if actual != expected:
             raise ValueError(f"Reference order {actual} differs from Stage-2 order {expected}")
-        conditioning["vectors"] = bank["vectors"].tolist()
+        if args.conditioning == "prototype":
+            conditioning["prototypes"] = bank["prototypes"].tolist()
+        else:
+            conditioning["vectors"] = bank["vectors"].tolist()
     model_config["architecture"]["conditioning"] = conditioning
     if args.signature_bank is not None:
         signature_bank = torch.load(args.signature_bank, map_location="cpu", weights_only=True)

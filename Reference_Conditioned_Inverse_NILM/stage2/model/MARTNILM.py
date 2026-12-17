@@ -595,6 +595,32 @@ class ApplianceConditioning(nn.Module):
         ]
 
 
+class PrototypeConditioning(nn.Module):
+    """Four fixed Stage-1 prototypes per appliance, injected at the D01 FiLM site."""
+
+    def __init__(self, prototypes, channels):
+        super().__init__()
+        bank = torch.as_tensor(prototypes, dtype=torch.float32)
+        if bank.shape != (5, 4, 128):
+            raise ValueError(f"Expected [5, 4, 128] prototypes, got {tuple(bank.shape)}")
+        self.register_buffer("prototypes", bank)
+        self.query = nn.Linear(channels, 128)
+        self.affine = nn.Linear(128, 2 * channels)
+        nn.init.zeros_(self.affine.weight)
+        nn.init.zeros_(self.affine.bias)
+
+    def forward(self, features):
+        conditioned = []
+        for index, feature in enumerate(features):
+            # One set of four weights per aggregate window and appliance.
+            query = torch.nn.functional.normalize(self.query(feature.mean(-1)), dim=-1)
+            weights = torch.softmax(query @ self.prototypes[index].T * 8.0, dim=-1)
+            embedding = weights @ self.prototypes[index]
+            gamma, beta = self.affine(embedding).chunk(2, dim=-1)
+            conditioned.append(feature * (1 + gamma[..., None]) + beta[..., None])
+        return conditioned
+
+
 class LocalReferenceAttention(nn.Module):
     """E02: attend from each appliance's temporal features to its own tokens."""
 
@@ -1342,6 +1368,10 @@ def build_mart_nilm(
             else torch.eye(5, 128, dtype=torch.float32)
         )
         backbone.conditioner = ApplianceConditioning(vectors, backbone.hidden_channels)
+    elif mode == "prototype":
+        backbone.conditioner = PrototypeConditioning(
+            conditioning["prototypes"], backbone.hidden_channels
+        )
     elif mode != "none":
         raise ValueError(f"Unknown conditioning mode: {mode}")
     signature = architecture.get("signature_matching") or {}
