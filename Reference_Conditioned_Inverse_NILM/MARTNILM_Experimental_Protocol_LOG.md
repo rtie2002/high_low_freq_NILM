@@ -380,7 +380,9 @@ the champion.
 - All registered E03–E06 branches now have a validation conclusion. The original MART-NILM seed-2026 baseline remains locked as champion; no candidate met the two-dataset and scenario-level promotion rule. Held-out test reporting uses the existing baseline test evaluation only, after this validation lock; no candidate test results were used for selection.
 - Locked-baseline held-out test summary from `stage2/runs/baseline_exact_seed2026/test`: UK-DALE House 2 overall MAE 7.407 W, SAE 5.286 W, ON MAE 170.049 W, AP 0.935, F1 0.879; REFIT House 20 overall MAE 11.133 W, SAE 6.245 W, ON MAE 310.332 W, AP 0.742, F1 0.697. Per-appliance test CSVs and waveforms remain under the same run directory. These numbers are report-only and were not used to choose the champion.
 
-### E04, E05 and E06 held-out test evaluation (2026-12-17)
+### Superseded E04, E05 and E06 test evaluation (2026-12-17)
+
+**Invalid comparison. Use the corrected results below.**
 
 The user explicitly requested a complete test comparison. The validation-selected checkpoint for each experiment was evaluated once on UK-DALE House 2 and REFIT House 20. Test results were not used to tune, select, or modify any model.
 
@@ -396,3 +398,24 @@ The user explicitly requested a complete test comparison. The validation-selecte
 | REFIT House 20 | E06 temporal refinement | 12.524 | 7.893 | 274.995 | 0.752 | 0.621 |
 
 All three candidates have higher overall MAE and lower F1 than the baseline on both held-out houses. They reduce ON MAE, but that reduction does not compensate for the losses in overall reconstruction and state detection. The complete paper-style comparison is saved in `results/E04_E05_E06_test_comparison_20261217/full_test_comparison.png`; the machine-readable values are in `full_test_comparison.csv`. Per-experiment raw metrics and waveform figures are in the same result folder.
+
+### Corrected held-out evaluation (2026-12-17)
+
+The earlier test directories lacked state_calibration.json. They used 0.5 and missed validation postprocessing, affecting both states and gated power. E04 also used an interrupted run. The previous conclusion is withdrawn.
+
+Reused the saved MART-NILM baseline. Evaluated protocol_20261215_{E04c_fixed_rerun,E05_reference,E06c}/stage2/best.pt (epochs 30, 142, 62 respectively) with each corresponding validation state_calibration.json. Both houses confirmed calibration for each model. All jobs exited 0. No retraining or test threshold fitting. These are repeated test measurements for reporting only. E04 and E05 omitted the training-only physical loss head at evaluation. Its output does not enter prediction. E06c uses temporal refinement without reference attention.
+
+| House | Method | MAE W | SAE W | ON MAE W | AP | Precision | Recall | F1 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| UK-DALE | MART-NILM | 7.407 | 5.286 | 170.049 | 0.935 | 0.819 | 0.961 | 0.879 |
+| REFIT | MART-NILM | 11.133 | 6.245 | 310.332 | 0.742 | 0.656 | 0.764 | 0.697 |
+| REFIT | E04 | 10.433 | 5.652 | 340.006 | 0.732 | 0.704 | 0.731 | 0.714 |
+| UK-DALE | E04 | 7.160 | 4.809 | 204.915 | 0.930 | 0.819 | 0.927 | 0.865 |
+| REFIT | E05 | 10.841 | 6.051 | 290.513 | 0.727 | 0.686 | 0.755 | 0.705 |
+| UK-DALE | E05 | 7.058 | 4.759 | 179.252 | 0.930 | 0.807 | 0.944 | 0.864 |
+| REFIT | E06 | 10.469 | 5.654 | 341.037 | 0.752 | 0.719 | 0.737 | 0.726 |
+| UK-DALE | E06 | 7.519 | 5.557 | 197.380 | 0.934 | 0.825 | 0.938 | 0.873 |
+
+E04 and E05 improve MAE in both houses. All candidates lose UK-DALE F1 and improve REFIT F1. Only E05 improves REFIT ON MAE. The first plotted REFIT microwave activation shows later detection in E04 and E06 than E05. No model selection from test.
+
+Local table and raw CSVs in results/corrected_test_20261217/. Remote logs and waveforms under the same relative directory in each model folder.
