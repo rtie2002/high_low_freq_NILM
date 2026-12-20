@@ -28,15 +28,14 @@ def replacement_tokens(attn, selected, bank, checkpoint):
     """Regenerate waveform AND physical inputs using the original training statistics."""
     if hasattr(attn, "encoder"):
         # Capture the actual online key inputs, including the tuned encoder.
+        # E05 stores targets only for its original training auxiliary loss.
+        # Skip that scalar when replacing events. Physical token channels remain.
+        attn.physical_weight = 0.0
         for names, group in zip(attn.event_names, selected):
             for name, event in zip(names, group):
                 raw = torch.tensor(event.power_watts, device=attn.power_offset.device)
                 setattr(attn, name, (raw - attn.power_offset) / attn.power_scale)
                 setattr(attn, name + "_physical", attn._physical_bins(raw, min(len(raw), 16)))
-                if attn.physical_weight:
-                    targets = training.physical_targets([raw.cpu()], {"offset": 0., "scale": 1.})
-                    target = (targets[0] - bank["descriptor_mean"]) / bank["descriptor_std"]
-                    setattr(attn, name + "_target", target.to(raw.device))
         return capture(attn)
 
     # E02 stores frozen tokens only. Follow build_e02_token_bank without refitting stats.
