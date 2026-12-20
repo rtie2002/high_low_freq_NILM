@@ -65,8 +65,8 @@ def diagnostics(bundle, rows, post, label):
     true, pred = apply_power_postprocess_pair(bundle.y_true_watts, bundle.y_pred_watts, post)
     for i, app in enumerate(bundle.appliances):
         valid = (rows["aggregate_observed"].to_numpy() == 1) & (rows[app + "_observed"].to_numpy() == 1)
-        for group, select in [("all", valid), ("low", valid & (rows.aggregate.to_numpy() < 500)),
-                              ("high", valid & (rows.aggregate.to_numpy() >= 500))]:
+        for group, select in [("all", valid), ("low", valid & (rows["aggregate"].to_numpy() < 500)),
+                              ("high", valid & (rows["aggregate"].to_numpy() >= 500))]:
             on = select & (bundle.y_true_on[:, i] == 1)
             off = select & ~on
             tp = on & (bundle.y_pred_on[:, i] == 1)
@@ -86,7 +86,7 @@ def waveform(rows, bundle, powers, cal, out):
     for i, app in enumerate(bundle.appliances):
         active = bundle.y_true_on[:, i] == 1
         for kind, mask in [("on", active), ("off", ~active),
-                           ("high", active & (rows.aggregate.to_numpy() >= 500)),
+                           ("high", active & (rows["aggregate"].to_numpy() >= 500)),
                            ("overlap", active & (bundle.y_true_on.sum(axis=1) > 1))]:
             if not mask.any():
                 continue
@@ -98,7 +98,7 @@ def waveform(rows, bundle, powers, cal, out):
             sl = slice(a, b)
             t = rows.index[sl]
             fig, axes = plt.subplots(3, 1, figsize=(10, 5.5), sharex=True, layout="constrained")
-            axes[0].plot(t, rows.aggregate.iloc[sl], color="0.35")
+            axes[0].plot(t, rows["aggregate"].iloc[sl], color="0.35")
             axes[0].set_title(f"{out.name} | {app} | {kind} | validation")
             axes[0].set_ylabel("Mains (W)")
             axes[1].plot(t, bundle.y_true_watts[sl, i], color="black", lw=2, label="True")
@@ -123,11 +123,13 @@ def main():
     parser.add_argument("--data-path", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--plots", action="store_true")
+    parser.add_argument("--training-cuda", action="store_true")
     args = parser.parse_args()
     run, out = args.run, args.output
     out.mkdir(parents=True, exist_ok=False)
     cfg = load_yaml(run / "config_merged.yaml")
-    _configure_cuda(cfg["model"]["training"])
+    if args.training_cuda:
+        _configure_cuda(cfg["model"]["training"])
     adapter = MARTNILMAdapter(cfg, data_root=str(args.data_path.resolve()))
     cal = load_yaml(run / "state_calibration.json")
     saved = PredictionBundle.load(run / "validation_predictions.npz")
@@ -141,7 +143,7 @@ def main():
     csv = args.data_path / cfg["experiment"]["csv"]["validation_file"]
     rows = pd.read_csv(csv).iloc[soft.csv_timesteps]
     assert not rows.duplicated(["dataset", "house", "sequence_id", "unix_time"]).any()
-    check = dict(epoch=epoch, run=str(run), calibration=cal, device=torch.cuda.get_device_name(),
+    check = dict(training_cuda=args.training_cuda, epoch=epoch, run=str(run), calibration=cal, device=torch.cuda.get_device_name(),
                  state_changes=int(np.sum(mask != saved.y_pred_on)),
                  replay_diff_w=float(np.abs(final.y_pred_watts - saved.y_pred_watts).mean()),
                  sha256={str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in paths + [csv]})
