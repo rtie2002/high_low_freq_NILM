@@ -1473,7 +1473,13 @@ class MARTNILMBaseAdapter(BaseNILMAdapter):
         import torch.nn.functional as F
 
         x, y, z = batch[:3]
-        valid_fridge = batch[3] if len(batch) == 4 else None
+        cross_pair = isinstance(y, (tuple, list))
+        if cross_pair:
+            y_swapped, z_swapped = y[1], z[1]
+            y, z = y[0], z[0]
+            unchanged = batch[3][:, None, :]
+        background_mask = batch[3][:, None, :] if not cross_pair and isinstance(x, (tuple, list)) and len(batch) == 4 else None
+        valid_fridge = batch[3] if len(batch) == 4 and not isinstance(x, (tuple, list)) else None
         z = z.float()
 
         paired_background = isinstance(x, (tuple, list))
@@ -1515,19 +1521,31 @@ class MARTNILMBaseAdapter(BaseNILMAdapter):
 
         if x_swapped is not None:
             swapped_power, swapped_logits = model(x_swapped)
-            swapped_out = loss_fn(swapped_power, swapped_logits, y, z)
-
-            # Both views carry the same appliance targets.  Supervise both, then
-            # explicitly require predictions to be invariant to residual
-            # background.  Probabilities are compared instead of logits so the
-            # state term has a bounded, interpretable scale.
-            loss_consistency_state = F.mse_loss(
-                torch.sigmoid(swapped_logits), state_prob
+            swapped_out = loss_fn(
+                swapped_power, swapped_logits,
+                y_swapped if cross_pair else y,
+                z_swapped.float() if cross_pair else z,
             )
-            loss_consistency_power = F.smooth_l1_loss(swapped_power, power_pred)
+
+            # Both views receive their own labels. Apply invariance only to
+            # channels unchanged by the intervention and fully observed pairs.
+            if cross_pair or background_mask is not None:
+                invariant = unchanged if cross_pair else background_mask
+                denominator = (invariant.sum() * y.shape[1]).clamp_min(1)
+                loss_consistency_state = (
+                    (torch.sigmoid(swapped_logits) - state_prob).square() * invariant
+                ).sum() / denominator
+                loss_consistency_power = (
+                    F.smooth_l1_loss(swapped_power, power_pred, reduction="none") * invariant
+                ).sum() / denominator
+            else:
+                loss_consistency_state = F.mse_loss(torch.sigmoid(swapped_logits), state_prob)
+                loss_consistency_power = F.smooth_l1_loss(swapped_power, power_pred)
             loss_consistency = loss_consistency_state + loss_consistency_power
             consistency_cfg = (
-                self.model_cfg.get("training", {}).get("background_consistency") or {}
+                self.model_cfg.get("training", {}).get(
+                    "cross_consistency" if cross_pair else "background_consistency"
+                ) or {}
             )
             consistency_weight = float(consistency_cfg.get("weight", 0.1))
             if consistency_weight < 0.0:
@@ -1559,6 +1577,8 @@ class MARTNILMBaseAdapter(BaseNILMAdapter):
                     loss_consistency_power.detach()
                 ),
             }
+            if cross_pair or background_mask is not None:
+                consistency_logs["eligible_pairs"] = float((invariant.sum(dim=2) > 0).sum().detach())
 
         online = getattr(model.backbone, "reference_attention", None)
         if isinstance(online, OnlineReferenceAttention) and online.physical_weight:

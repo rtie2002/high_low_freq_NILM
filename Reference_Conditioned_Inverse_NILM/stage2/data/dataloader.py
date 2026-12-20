@@ -286,11 +286,13 @@ class WindowDataset(Dataset):
         random_mix_background_bins_watts: list[float] | None = None,
         source_codes: np.ndarray | None = None,
         observed_pair: np.ndarray | None = None,
+        observed_all: np.ndarray | None = None,
         random_mix_alignment_app_index: int | None = None,
         random_mix_alignment_source_code: int = 0,
         random_mix_alignment_offsets: list[int] | None = None,
         random_mix_alignment_probabilities: list[float] | None = None,
         paired_background: bool = False,
+        paired_cross: bool = False,
     ):
         norm = normalization or NormalizationStats()
         self.norm = norm
@@ -317,6 +319,7 @@ class WindowDataset(Dataset):
             dtype=np.int8,
         )
         self.observed_pair = observed_pair
+        self.observed_all = observed_all
         self.random_mix_alignment_app_index = random_mix_alignment_app_index
         self.random_mix_alignment_source_code = int(random_mix_alignment_source_code)
         self.random_mix_alignment_offsets = np.asarray(
@@ -326,6 +329,7 @@ class WindowDataset(Dataset):
             random_mix_alignment_probabilities or [1.0], dtype=torch.float64
         )
         self.paired_background = bool(paired_background)
+        self.paired_cross = bool(paired_cross)
         if self.random_mix_mode not in {"full", "background_swap"}:
             raise ValueError(
                 "random_mix_mode must be one of: full, background_swap"
@@ -407,6 +411,18 @@ class WindowDataset(Dataset):
                 else np.zeros(0, dtype=np.int64)
             )
         self.n_candidate_windows = len(self.indices) + self.n_rejected_windows
+        self.segment_ids = np.asarray(segment_ids) if segment_ids is not None else np.zeros(len(inputs), dtype=np.int64)
+
+        if self.paired_background or self.paired_cross:
+            if self.observed_all is None:
+                raise ValueError("E09 needs all six observed-channel flags")
+            missing = np.pad(np.cumsum(self.observed_all == 0, dtype=np.int64), (1, 0))
+            self.valid_pair_starts = self.indices[
+                missing[self.indices + self.seq_len] == missing[self.indices]
+            ]
+            self.valid_pair_set = set(self.valid_pair_starts.tolist())
+            if len(self.valid_pair_starts) == 0:
+                raise ValueError("E09 has no fully observed training windows")
 
         self.random_mix_on_starts: list[np.ndarray] = []
         self.random_mix_background_starts: list[np.ndarray] = []
@@ -430,8 +446,15 @@ class WindowDataset(Dataset):
         if self.paired_background:
             # E09: preserve the original real/focal-mix anchor distribution.
             # Only the second view receives a different training-house residual.
-            x_swapped, _, _ = self._background_swap_window(index, y)
+            pair_valid = self.last_mix_valid if synthetic else int(self.indices[index]) in self.valid_pair_set
+            x_swapped = self._background_swap_window(index, y)[0] if pair_valid else x
             x = (x, x_swapped)
+            pair_mask = torch.full((5,), float(pair_valid))
+        elif self.paired_cross:
+            pair_valid = self.last_mix_valid if synthetic else int(self.indices[index]) in self.valid_pair_set
+            x_swapped, y_swapped, z_swapped, unchanged = self._cross_appliance_window(index, x, y, z, synthetic, pair_valid)
+            x, y, z = (x, x_swapped), (y, y_swapped), (z, z_swapped)
+            return x, y, z, unchanged
 
         if self.target_mode == "full_input":
             if self.observed_pair is not None:
@@ -439,6 +462,8 @@ class WindowDataset(Dataset):
                 if synthetic:
                     valid = np.zeros_like(valid)
                 return x, y, z, torch.from_numpy(valid.copy())
+            if self.paired_background:
+                return x, y, z, pair_mask
             return x, y, z
 
         out = _output_slice(0, self.seq_len, self.windowing)
@@ -452,6 +477,8 @@ class WindowDataset(Dataset):
             if synthetic:
                 valid = np.zeros_like(valid)
             return x, y, z, torch.from_numpy(valid.copy())
+        if self.paired_background:
+            return x, y, z, pair_mask
         return x, y, z
 
     def _real_window(
@@ -531,6 +558,9 @@ class WindowDataset(Dataset):
             )
 
         mains = mains_power.sum(axis=1) + self.residual_watts[bg:bg + seq_len]
+        if self.paired_background or self.paired_cross:
+            self.last_mix_valid = all(s in self.valid_pair_set for s in [*app_starts, bg])
+            self.last_mix_starts = [*app_starts, bg]
 
         x = np.asarray(self.norm.normalize_inputs(mains), dtype=self.inputs.dtype)
         y = np.asarray(self.norm.normalize_targets(power), dtype=self.targets.dtype)
@@ -596,10 +626,8 @@ class WindowDataset(Dataset):
         """
         seq_len = self.seq_len
         anchor = int(self.indices[index])
-        background_index = int(torch.randint(len(self.indices), ()).item())
-        if len(self.indices) > 1 and background_index == index:
-            background_index = (background_index + 1) % len(self.indices)
-        background = int(self.indices[background_index])
+        pool = self.valid_pair_starts if self.paired_background else self.indices
+        background = int(pool[int(torch.randint(len(pool), ()).item())])
 
         if anchor_target is None:
             power = self.targets_watts[anchor:anchor + seq_len]
@@ -612,6 +640,47 @@ class WindowDataset(Dataset):
         x = np.asarray(self.norm.normalize_inputs(mains), dtype=self.inputs.dtype)
         y = np.asarray(self.norm.normalize_targets(power), dtype=self.targets.dtype)
         return torch.from_numpy(x).unsqueeze(-1), torch.from_numpy(y), (torch.from_numpy(states) if states is not None else None)
+
+    def _cross_appliance_window(self, index, x, y, z, synthetic, pair_valid):
+        """Replace one OFF appliance by a training ON trace, preserving all others."""
+        fridge = 1
+        choices = [i for i in range(5) if i != fridge and not z[:, i].any()]
+        if not pair_valid or not choices or not z[:, fridge].any():
+            return x, y, z, torch.zeros(5, dtype=torch.float32)
+        appliance = choices[int(torch.randint(len(choices), ()).item())]
+        fridge_on = z[:, fridge].numpy().astype(bool)
+        pool = self.random_mix_on_starts[appliance]
+        start = None
+        origins = self.last_mix_starts if synthetic else [int(self.indices[index])]
+        for _ in range(32):
+            proposed = int(pool[int(torch.randint(len(pool), ()).item())])
+            overlaps = any(
+                self.segment_ids[proposed] == self.segment_ids[old]
+                and abs(proposed - old) < self.seq_len
+                for old in origins
+            )
+            if proposed in self.valid_pair_set and not overlaps and np.any(
+                self.states[proposed:proposed + self.seq_len, appliance] & fridge_on
+            ):
+                start = proposed
+                break
+        if start is None:
+            return x, y, z, torch.zeros(5, dtype=torch.float32)
+
+        new_power = self.targets_watts[start:start + self.seq_len, appliance]
+        old_power = self.norm.denorm(y.numpy())[:, appliance]
+        x_watts = x[:, 0].numpy() * self.norm.input_std + self.norm.input_mean
+        new_aggregate = x_watts - old_power + new_power
+        x_new = torch.from_numpy(np.asarray(self.norm.normalize_inputs(new_aggregate), dtype=self.inputs.dtype)).unsqueeze(-1)
+        y_new, z_new = y.clone(), z.clone()
+        y_new[:, appliance] = torch.from_numpy(np.asarray(
+            self.norm.normalize_targets(self.targets_watts[start:start + self.seq_len])[:, appliance],
+            dtype=self.targets.dtype,
+        ))
+        z_new[:, appliance] = torch.from_numpy(self.states[start:start + self.seq_len, appliance].copy())
+        unchanged = torch.ones(5, dtype=torch.float32)
+        unchanged[appliance] = 0
+        return x_new, y_new, z_new, unchanged
 
 
 def _csv_column_map(csv_cfg: dict[str, Any], appliances: list[str]) -> tuple[list[str], list[str]]:
@@ -642,6 +711,7 @@ class SplitArrays:
     segment_ids: np.ndarray
     source_codes: np.ndarray
     observed_pair: np.ndarray | None = None
+    observed_all: np.ndarray | None = None
 
 
 def _sequence_ids_from_csv(df: pd.DataFrame, sample_seconds: float | None) -> np.ndarray:
@@ -694,8 +764,11 @@ def load_csv_arrays(
         if col in available
     ]
     observed_cols = ["aggregate_observed", "fridge_observed"]
+    all_observed_cols = ["aggregate_observed", *[col.replace("_power", "_observed") for col in power_cols]]
     has_observed = all(col in available for col in observed_cols)
-    df = pd.read_csv(csv_path, usecols=[*required, *metadata, *(observed_cols if has_observed else [])]).dropna(subset=required)
+    has_all_observed = all(col in available for col in all_observed_cols)
+    flag_cols = list(dict.fromkeys((observed_cols if has_observed else []) + (all_observed_cols if has_all_observed else [])))
+    df = pd.read_csv(csv_path, usecols=[*required, *metadata, *flag_cols]).dropna(subset=required)
 
     x = df[mains_column].to_numpy(dtype=np.float32)
     y = df[power_cols].to_numpy(dtype=np.float32)
@@ -718,7 +791,9 @@ def load_csv_arrays(
         source_codes = np.zeros(len(df), dtype=np.int8)
     observed_pair = (df[observed_cols].to_numpy(dtype=np.float32).prod(axis=1)
                      if has_observed else None)
-    return SplitArrays(x, y, z, segment_ids, source_codes, observed_pair)
+    observed_all = (df[all_observed_cols].to_numpy(dtype=np.float32).prod(axis=1)
+                    if has_all_observed else None)
+    return SplitArrays(x, y, z, segment_ids, source_codes, observed_pair, observed_all)
 
 
 class NILMDataLoader:
@@ -774,6 +849,7 @@ class NILMDataLoader:
             self.random_mix_alignment_offsets = [0]
             self.random_mix_alignment_probabilities = [1.0]
         self.paired_background = get_background_consistency_enabled(model_cfg)
+        self.paired_cross = bool((model_cfg.get("training", {}).get("cross_consistency") or {}).get("enabled", False))
         self._splits: dict[SplitName, SplitArrays] = {}
 
     def _resolve_csv_path(self, split: SplitName) -> Path:
@@ -830,6 +906,7 @@ class NILMDataLoader:
             random_mix_background_bins_watts=self.random_mix_background_bins_watts,
             source_codes=data.source_codes,
             observed_pair=(data.observed_pair if split == "train" and self.model_cfg.get("training", {}).get("fridge_continuity") is not None else None),
+            observed_all=(data.observed_all if split == "train" and (self.paired_background or self.paired_cross) else None),
             random_mix_alignment_app_index=(
                 self.random_mix_alignment_app_index if split == "train" else None
             ),
@@ -837,6 +914,7 @@ class NILMDataLoader:
             random_mix_alignment_offsets=self.random_mix_alignment_offsets,
             random_mix_alignment_probabilities=self.random_mix_alignment_probabilities,
             paired_background=self.paired_background if split == "train" else False,
+            paired_cross=self.paired_cross if split == "train" else False,
         )
         if len(dataset) == 0:
             _, segment_lengths = np.unique(data.segment_ids, return_counts=True)
