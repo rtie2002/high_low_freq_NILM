@@ -510,8 +510,9 @@ class WindowDataset(Dataset):
         """
         n_apps = self.targets_watts.shape[1]
         seq_len = self.seq_len
-        picks = torch.randint(len(self.indices), (n_apps + 1,)).numpy()
-        *app_starts, bg = self.indices[picks].tolist()
+        source_starts = self.valid_pair_starts if self.difficulty_sampling else self.indices
+        picks = torch.randint(len(source_starts), (n_apps + 1,)).numpy()
+        *app_starts, bg = source_starts[picks].tolist()
 
         use_focal_event = (
             self.random_mix_focal_event
@@ -608,13 +609,14 @@ class WindowDataset(Dataset):
                 )
             self.random_mix_on_starts.append(pool)
 
+        background_starts = self.valid_pair_starts if self.difficulty_sampling else starts
         median_background = np.asarray(
-            [np.median(self.residual_watts[s:s + self.seq_len]) for s in starts],
+            [np.median(self.residual_watts[s:s + self.seq_len]) for s in background_starts],
             dtype=np.float64,
         )
         bin_ids = np.searchsorted(edges[1:], median_background, side="right")
         self.random_mix_background_starts = [
-            starts[bin_ids == bin_i]
+            background_starts[bin_ids == bin_i]
             for bin_i in range(len(edges))
             if np.any(bin_ids == bin_i)
         ]
