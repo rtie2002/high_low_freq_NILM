@@ -285,6 +285,7 @@ class WindowDataset(Dataset):
         random_mix_focal_event_prob: float = 1.0,
         random_mix_background_bins_watts: list[float] | None = None,
         source_codes: np.ndarray | None = None,
+        observed_pair: np.ndarray | None = None,
         random_mix_alignment_app_index: int | None = None,
         random_mix_alignment_source_code: int = 0,
         random_mix_alignment_offsets: list[int] | None = None,
@@ -315,6 +316,7 @@ class WindowDataset(Dataset):
             source_codes if source_codes is not None else np.zeros(len(inputs)),
             dtype=np.int8,
         )
+        self.observed_pair = observed_pair
         self.random_mix_alignment_app_index = random_mix_alignment_app_index
         self.random_mix_alignment_source_code = int(random_mix_alignment_source_code)
         self.random_mix_alignment_offsets = np.asarray(
@@ -416,7 +418,8 @@ class WindowDataset(Dataset):
         return len(self.indices)
 
     def __getitem__(self, index: int):
-        if self.random_mix_prob > 0.0 and float(torch.rand(())) < self.random_mix_prob:
+        synthetic = self.random_mix_prob > 0.0 and float(torch.rand(())) < self.random_mix_prob
+        if synthetic:
             if self.random_mix_mode == "background_swap":
                 x, y, z = self._background_swap_window(index)
             else:
@@ -431,6 +434,11 @@ class WindowDataset(Dataset):
             x = (x, x_swapped)
 
         if self.target_mode == "full_input":
+            if self.observed_pair is not None:
+                valid = self.observed_pair[int(self.indices[index]):int(self.indices[index]) + self.seq_len]
+                if synthetic:
+                    valid = np.zeros_like(valid)
+                return x, y, z, torch.from_numpy(valid.copy())
             return x, y, z
 
         out = _output_slice(0, self.seq_len, self.windowing)
@@ -439,6 +447,11 @@ class WindowDataset(Dataset):
         if int(self.windowing.get("output_window_length", 1)) == 1:
             y = y.squeeze(0)
             z = z.squeeze(0)
+        if self.observed_pair is not None:
+            valid = self.observed_pair[int(self.indices[index]):int(self.indices[index]) + self.seq_len][out]
+            if synthetic:
+                valid = np.zeros_like(valid)
+            return x, y, z, torch.from_numpy(valid.copy())
         return x, y, z
 
     def _real_window(
@@ -628,6 +641,7 @@ class SplitArrays:
     states: np.ndarray
     segment_ids: np.ndarray
     source_codes: np.ndarray
+    observed_pair: np.ndarray | None = None
 
 
 def _sequence_ids_from_csv(df: pd.DataFrame, sample_seconds: float | None) -> np.ndarray:
@@ -679,7 +693,9 @@ def load_csv_arrays(
         for col in ("readable_time", "unix_time", "dataset", "house", "sequence_id")
         if col in available
     ]
-    df = pd.read_csv(csv_path, usecols=[*required, *metadata]).dropna(subset=required)
+    observed_cols = ["aggregate_observed", "fridge_observed"]
+    has_observed = all(col in available for col in observed_cols)
+    df = pd.read_csv(csv_path, usecols=[*required, *metadata, *(observed_cols if has_observed else [])]).dropna(subset=required)
 
     x = df[mains_column].to_numpy(dtype=np.float32)
     y = df[power_cols].to_numpy(dtype=np.float32)
@@ -700,7 +716,9 @@ def load_csv_arrays(
         )
     else:
         source_codes = np.zeros(len(df), dtype=np.int8)
-    return SplitArrays(x, y, z, segment_ids, source_codes)
+    observed_pair = (df[observed_cols].to_numpy(dtype=np.float32).prod(axis=1)
+                     if has_observed else None)
+    return SplitArrays(x, y, z, segment_ids, source_codes, observed_pair)
 
 
 class NILMDataLoader:
@@ -788,6 +806,8 @@ class NILMDataLoader:
     def _make_window_dataset(self, split: str) -> WindowDataset:
         key = _split_key(split)
         data = self.get_split(key)
+        if split == "train" and self.model_cfg.get("training", {}).get("fridge_continuity") is not None and data.observed_pair is None:
+            raise ValueError("E10 requires aggregate_observed and fridge_observed columns")
         w = self.model_cfg["windowing"]
         dataset = WindowDataset(
             data.inputs,
@@ -809,6 +829,7 @@ class NILMDataLoader:
             random_mix_focal_event_prob=self.random_mix_focal_event_prob,
             random_mix_background_bins_watts=self.random_mix_background_bins_watts,
             source_codes=data.source_codes,
+            observed_pair=(data.observed_pair if split == "train" and self.model_cfg.get("training", {}).get("fridge_continuity") is not None else None),
             random_mix_alignment_app_index=(
                 self.random_mix_alignment_app_index if split == "train" else None
             ),

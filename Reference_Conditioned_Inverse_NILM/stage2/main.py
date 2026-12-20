@@ -59,6 +59,8 @@ def main():
                         help="Train the power head directly. Apply the state mask after reconstruction.")
     parser.add_argument("--e09-bg-weight", type=float,
                         help="E09 paired background views; 0 is the matched supervised control.")
+    parser.add_argument("--e10-weight", type=float,
+                        help="E10 fridge ON continuity; 0 is the matched control.")
     parser.add_argument("--memory-control", choices=("reference", "learned", "random"),
                         default="reference")
     parser.add_argument("--skip-training-plots", action="store_true",
@@ -97,6 +99,8 @@ def main():
         model_config["training"]["background_consistency"] = {
             "enabled": True, "weight": args.e09_bg_weight,
         }
+    if args.e10_weight is not None:
+        model_config["training"]["fridge_continuity"] = {"weight": args.e10_weight}
     if args.skip_training_plots:
         model_config["training"]["plots"]["enabled"] = False
     conditioning = {"mode": args.conditioning}

@@ -1472,7 +1472,8 @@ class MARTNILMBaseAdapter(BaseNILMAdapter):
         import torch
         import torch.nn.functional as F
 
-        x, y, z = batch
+        x, y, z = batch[:3]
+        valid_fridge = batch[3] if len(batch) == 4 else None
         z = z.float()
 
         paired_background = isinstance(x, (tuple, list))
@@ -1499,6 +1500,18 @@ class MARTNILMBaseAdapter(BaseNILMAdapter):
         loss_power_per_appliance = out.loss_power_per_appliance
         loss_state_per_appliance = out.loss_state_per_appliance
         consistency_logs = {}
+
+        continuity_cfg = self.model_cfg.get("training", {}).get("fridge_continuity")
+        if continuity_cfg is not None and valid_fridge is not None:
+            # Consecutive observed fridge-ON samples inside one source segment.
+            # Window construction already prevents crossing sequence/time gaps.
+            fridge_i = self.cfg["appliances"].index("fridge")
+            mask = z[:, 1:, fridge_i] * z[:, :-1, fridge_i] * valid_fridge[:, 1:] * valid_fridge[:, :-1]
+            q_fridge = state_prob[:, :, fridge_i]
+            loss_cont = ((q_fridge[:, 1:] - q_fridge[:, :-1]).abs() * mask).sum() / mask.sum().clamp_min(1)
+            loss = loss + float(continuity_cfg["weight"]) * loss_cont
+            consistency_logs["loss_fridge_continuity"] = float(loss_cont.detach())
+            consistency_logs["fridge_continuity_pairs"] = float(mask.sum().detach())
 
         if x_swapped is not None:
             swapped_power, swapped_logits = model(x_swapped)
