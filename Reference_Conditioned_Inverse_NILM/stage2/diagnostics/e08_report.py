@@ -101,7 +101,13 @@ def run(run_dir, base, data, out):
         np.testing.assert_array_equal(getattr(hard, attr), getattr(saved, attr))
     for attr in ["csv_timesteps", "segment_ids", "y_true_watts", "y_true_on", "appliances"]:
         np.testing.assert_array_equal(getattr(hard, attr), getattr(baseline, attr))
-    assert load_yaml(base / "config_merged.yaml")["experiment"]["normalization"] == cfg["experiment"]["normalization"]
+    ref_norm = load_yaml(base / "config_merged.yaml")["experiment"]["normalization"]
+    norm = cfg["experiment"]["normalization"]
+    # The two exports have different float64 rounding. Verify equality at loader precision.
+    for key in ["mean", "std"]:
+        assert np.float32(ref_norm["aggregate"][key]) == np.float32(norm["aggregate"][key])
+        for app in hard.appliances:
+            assert np.float32(ref_norm["appliances"][app][key]) == np.float32(norm["appliances"][app][key])
     post = resolve_power_postprocess(cfg["experiment"], hard.appliances, cfg["model"])
     models = {"MART-NILM": baseline, "E08-A": hard, "E08-B": replace(raw, y_pred_on=hard.y_pred_on),
               "soft": replace(soft, y_pred_on=hard.y_pred_on), "double": apply_state_calibration(soft, cal),
@@ -111,6 +117,14 @@ def run(run_dir, base, data, out):
     frame = pd.read_csv(csv)
     rows = frame.iloc[hard.csv_timesteps]
     assert not rows.duplicated(["dataset", "house", "sequence_id", "unix_time"]).any()
+    # The standard loader floors predictions at 0 W during denormalization.
+    # Recover signed watts separately, before either clipping or hard masking.
+    loader = adapter._data_loader()
+    z, times = loader.reconstruct_timeline_from_windows("validation", np.load(out / "windows.npz")["raw_z"])
+    np.testing.assert_array_equal(times, hard.csv_timesteps)
+    signed = z * loader.norm.target_std + loader.norm.target_mean
+    np.testing.assert_allclose(np.maximum(signed, 0), raw.y_pred_watts)
+    np.savez_compressed(out / "signed.npz", watts=signed, times=times)
     houses = rows.dataset.astype(str) + "_" + rows.house.astype(str)
     groups = {"mixed": np.ones(len(rows), dtype=bool)}
     groups.update({h: (houses == h).to_numpy() for h in sorted(houses.unique(), reverse=True)})
@@ -125,7 +139,15 @@ def run(run_dir, base, data, out):
             table = evaluate_bundle(sub, power_postprocess=post, state_label_source="csv",
                                     sample_seconds=8, event_tolerance_seconds=16)
             metrics.append(table.assign(house=house, method=name))
-            diag.extend(dict(house=house, **r) for r in diagnostics(sub, part, post, name))
+            for r in diagnostics(sub, part, post, name):
+                app = r["appliance"]
+                keep = part.aggregate_observed.eq(1) & part[app+"_observed"].eq(1)
+                if r["group"] != "all":
+                    keep &= part["aggregate"].ge(500) == (r["group"] == "high")
+                if name in ("E08-A", "E08-B") and keep.any():
+                    values = signed[select, sub.appliances.index(app)]
+                    r["raw_negative_fraction"] = (values[keep.to_numpy()] < 0).mean()
+                diag.append(dict(house=house, **r))
             truth, powers[name] = apply_power_postprocess_pair(sub.y_true_watts, sub.y_pred_watts, post)
             if house == "mixed":
                 continue
