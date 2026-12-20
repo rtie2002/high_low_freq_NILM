@@ -23,6 +23,7 @@ def main():
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--data-path", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--saved-predictions", type=Path, required=True)
     args = parser.parse_args()
     experiment, model_cfg = load_single_config(args.config)
     adapter = MARTNILMAdapter(merge_configs(experiment, model_cfg),
@@ -34,22 +35,34 @@ def main():
     model.eval()
     loader = adapter.build_dataloader("validation")
     with torch.no_grad():
+        for head in model.backbone.appliance_heads:
+            head.gate_mode = "soft"
         soft = adapter.predict_dataloader(model, loader, device, split="validation")
         for head in model.backbone.appliance_heads:
             head.decode_from_features = MethodType(raw_decode, head)
         raw = adapter.predict_dataloader(model, loader, device, split="validation")
     if not np.array_equal(raw.csv_timesteps, soft.csv_timesteps):
         raise ValueError("Prediction timestamps differ")
+    with np.load(args.saved_predictions, allow_pickle=False) as saved:
+        if not np.array_equal(raw.csv_timesteps, saved["csv_timesteps"]):
+            raise ValueError("Saved calibration timestamps differ")
+        mask = saved["y_pred_on"].copy()
+        saved_power = saved["y_pred_watts"].copy()
+    hard_raw = raw.y_pred_watts * mask
+    hard_soft = soft.y_pred_watts * mask
     args.output.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(args.output / "gate_predictions.npz",
                         raw=raw.y_pred_watts, soft=soft.y_pred_watts,
                         true=raw.y_true_watts, state=raw.y_true_on,
-                        score=raw.y_pred_state_prob, times=raw.csv_timesteps)
+                        score=raw.y_pred_state_prob, times=raw.csv_timesteps,
+                        hard_raw=hard_raw, hard_soft=hard_soft, saved=saved_power)
     results = {}
     for i, app in enumerate(raw.appliances):
         mask = raw.y_true_on[:, i] == 1
         results[str(app)] = {}
-        for name, values in (("raw", raw.y_pred_watts), ("soft", soft.y_pred_watts)):
+        for name, values in (("raw", raw.y_pred_watts), ("soft", soft.y_pred_watts),
+                             ("hard_raw", hard_raw), ("hard_soft", hard_soft),
+                             ("saved", saved_power)):
             error = np.abs(values[:, i] - raw.y_true_watts[:, i])
             results[str(app)][name] = {
                 "mae": float(error.mean()),
