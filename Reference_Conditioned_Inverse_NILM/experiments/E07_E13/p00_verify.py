@@ -5,13 +5,16 @@ import csv
 from pathlib import Path
 
 import numpy as np
+import yaml
 from sklearn.metrics import average_precision_score
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
+    parser.add_argument("--config", type=Path, required=True)
     args = parser.parse_args()
+    evaluation = yaml.safe_load(args.config.read_text(encoding="utf-8"))["evaluation"]
     with np.load(args.run / "validation_predictions.npz", allow_pickle=False) as data:
         true = data["y_true_watts"]
         pred = data["y_pred_watts"]
@@ -21,7 +24,13 @@ def main():
         assert true.shape == pred.shape == state.shape == detected.shape == score.shape
         assert np.isfinite(pred).all() and np.isfinite(score).all()
         # Match the physical nonnegative power postprocessing.
-        error = np.abs(np.maximum(pred, 0) - np.maximum(true, 0))
+        pred = np.maximum(pred, 0)
+        postprocess = evaluation.get("power_postprocess", {})
+        if postprocess.get("enabled", False):
+            pred[pred < postprocess.get("min_power_watts", 5)] = 0
+            caps = [evaluation["max_on_power_watts"][str(a)] for a in data["appliances"]]
+            pred = np.minimum(pred, caps)
+        error = np.abs(pred - np.maximum(true, 0))
         on = state == 1
         tp = (on & (detected == 1)).sum(axis=0)
         fp = (~on & (detected == 1)).sum(axis=0)
