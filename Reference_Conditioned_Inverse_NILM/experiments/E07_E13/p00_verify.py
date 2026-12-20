@@ -13,6 +13,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
     parser.add_argument("--config", type=Path, required=True)
+    parser.add_argument("--reference", type=Path)
     args = parser.parse_args()
     evaluation = yaml.safe_load(args.config.read_text(encoding="utf-8"))["evaluation"]
     with np.load(args.run / "validation_predictions.npz", allow_pickle=False) as data:
@@ -21,6 +22,17 @@ def main():
         state = data["y_true_on"]
         detected = data["y_pred_on"]
         score = data["y_pred_state_prob"]
+        times = data["csv_timesteps"]
+        segments = data["segment_ids"]
+        print(f"Points: {len(times)}, segments: {len(np.unique(segments))}")
+        if len(times) != len(np.unique(times)):
+            raise ValueError("Duplicate CSV timestamps in saved predictions")
+        if args.reference:
+            with np.load(args.reference / "validation_predictions.npz", allow_pickle=False) as ref:
+                for key in ("csv_timesteps", "segment_ids", "y_true_watts", "y_true_on", "appliances"):
+                    if not np.array_equal(data[key], ref[key]):
+                        raise ValueError(f"Reference mismatch: {key}")
+            print("Reference timestamps, labels and appliance order match.")
         assert true.shape == pred.shape == state.shape == detected.shape == score.shape
         assert np.isfinite(pred).all() and np.isfinite(score).all()
         # Match the physical nonnegative power postprocessing.
