@@ -213,6 +213,8 @@ def _split_key(split: str) -> SplitName:
 
 def resolve_test_scenarios(experiment_cfg: dict[str, Any]) -> list[str]:
     """Configured independent test splits, falling back to the legacy test file."""
+    if experiment_cfg.get("validation_only"):
+        return []
     scenarios = experiment_cfg.get("csv", {}).get("test_scenarios", {})
     if not isinstance(scenarios, dict) or not scenarios:
         return ["test"]

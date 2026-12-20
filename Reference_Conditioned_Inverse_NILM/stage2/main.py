@@ -55,6 +55,8 @@ def main():
                         help="E06b: add 0.1 fridge-only false-positive state loss.")
     parser.add_argument("--e06c", action="store_true",
                         help="E06c: add zero-initialized residual temporal filters for dishwasher and washer.")
+    parser.add_argument("--e08", action="store_true",
+                        help="Train the power head directly. Apply the state mask after reconstruction.")
     parser.add_argument("--memory-control", choices=("reference", "learned", "random"),
                         default="reference")
     parser.add_argument("--skip-training-plots", action="store_true",
@@ -84,6 +86,11 @@ def main():
         return
 
     experiment, model_config = load_single_config(CONFIG)
+    if args.eval_splits == ["validation"]:
+        # The training summary and plot hooks also build loaders.
+        experiment["validation_only"] = True
+    if args.e08:
+        model_config["architecture"]["gate_mode"] = "none"
     if args.skip_training_plots:
         model_config["training"]["plots"]["enabled"] = False
     conditioning = {"mode": args.conditioning}
