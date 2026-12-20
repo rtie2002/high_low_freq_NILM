@@ -293,9 +293,11 @@ class WindowDataset(Dataset):
         random_mix_alignment_probabilities: list[float] | None = None,
         paired_background: bool = False,
         paired_cross: bool = False,
+        difficulty_sampling: bool = False,
     ):
         norm = normalization or NormalizationStats()
         self.norm = norm
+        self.raw_inputs = np.asarray(inputs, dtype=tensor_dtype)
         self.inputs = np.ascontiguousarray(norm.normalize_inputs(inputs), dtype=tensor_dtype)
         self.targets = np.ascontiguousarray(targets, dtype=tensor_dtype)
         self.states = np.ascontiguousarray(states, dtype=np.int64)
@@ -330,6 +332,7 @@ class WindowDataset(Dataset):
         )
         self.paired_background = bool(paired_background)
         self.paired_cross = bool(paired_cross)
+        self.difficulty_sampling = bool(difficulty_sampling)
         if self.random_mix_mode not in {"full", "background_swap"}:
             raise ValueError(
                 "random_mix_mode must be one of: full, background_swap"
@@ -413,7 +416,7 @@ class WindowDataset(Dataset):
         self.n_candidate_windows = len(self.indices) + self.n_rejected_windows
         self.segment_ids = np.asarray(segment_ids) if segment_ids is not None else np.zeros(len(inputs), dtype=np.int64)
 
-        if self.paired_background or self.paired_cross:
+        if self.paired_background or self.paired_cross or self.difficulty_sampling:
             if self.observed_all is None:
                 raise ValueError("E09 needs all six observed-channel flags")
             missing = np.pad(np.cumsum(self.observed_all == 0, dtype=np.int64), (1, 0))
@@ -429,6 +432,8 @@ class WindowDataset(Dataset):
         if self.random_mix_focal_event:
             edges = random_mix_background_bins_watts or [0, 100, 200, 400, 800]
             self._prepare_focal_event_mix_pools(edges)
+        if self.difficulty_sampling:
+            self._prepare_difficulty_pools()
 
     def __len__(self) -> int:
         return len(self.indices)
@@ -517,7 +522,11 @@ class WindowDataset(Dataset):
             # window. This prevents rare appliances (especially microwave) from
             # disappearing inside mostly all-OFF random mixtures.
             focal_app = int(torch.randint(n_apps, ()).item())
-            on_pool = self.random_mix_on_starts[focal_app]
+            if self.difficulty_sampling:
+                quartiles = self.difficulty_pools[focal_app]
+                on_pool = quartiles[int(torch.randint(len(quartiles), ()).item())]
+            else:
+                on_pool = self.random_mix_on_starts[focal_app]
             on_pick = int(torch.randint(len(on_pool), ()).item())
             app_starts[focal_app] = int(on_pool[on_pick])
 
@@ -611,6 +620,40 @@ class WindowDataset(Dataset):
         ]
         if not self.random_mix_background_starts:
             raise ValueError("focal-event random mix found no residual-background windows")
+
+    def _prepare_difficulty_pools(self) -> None:
+        """Bin complete observed ON events by training-only mean interference."""
+        self.difficulty_pools = []
+        self.difficulty_quantiles = []
+        for app_i in range(self.states.shape[1]):
+            active = self.states[:, app_i].astype(bool)
+            rises = np.flatnonzero(active & ~np.r_[False, active[:-1]])
+            falls = np.flatnonzero(active & ~np.r_[active[1:], False])
+            starts, difficulty = [], []
+            for first, last in zip(rises, falls):
+                if first == 0 or last + 1 == len(active) or last - first + 1 > self.seq_len:
+                    continue
+                if self.segment_ids[first - 1] != self.segment_ids[last + 1]:
+                    continue
+                left = np.searchsorted(self.valid_pair_starts, last - self.seq_len + 1, side="left")
+                right = np.searchsorted(self.valid_pair_starts, first, side="right")
+                candidates = self.valid_pair_starts[left:right]
+                if len(candidates) == 0:
+                    continue
+                start = int(candidates[len(candidates) // 2])
+                if self.segment_ids[start] != self.segment_ids[first]:
+                    continue
+                other = np.maximum(0, self.raw_inputs[first:last + 1] - self.targets_watts[first:last + 1, app_i])
+                starts.append(start)
+                difficulty.append(float(other.mean()))
+            values = np.asarray(difficulty)
+            cuts = np.quantile(values, [0.25, 0.5, 0.75])
+            bins = np.searchsorted(cuts, values, side="right")
+            self.difficulty_pools.append([
+                np.asarray(starts, dtype=np.int64)[bins == q]
+                for q in range(4) if np.any(bins == q)
+            ])
+            self.difficulty_quantiles.append(cuts.tolist())
 
     def _background_swap_window(
         self,
@@ -850,6 +893,7 @@ class NILMDataLoader:
             self.random_mix_alignment_probabilities = [1.0]
         self.paired_background = get_background_consistency_enabled(model_cfg)
         self.paired_cross = bool((model_cfg.get("training", {}).get("cross_consistency") or {}).get("enabled", False))
+        self.difficulty_sampling = bool((model_cfg.get("training", {}).get("difficulty_sampling") or {}).get("enabled", False))
         self._splits: dict[SplitName, SplitArrays] = {}
 
     def _resolve_csv_path(self, split: SplitName) -> Path:
@@ -906,7 +950,7 @@ class NILMDataLoader:
             random_mix_background_bins_watts=self.random_mix_background_bins_watts,
             source_codes=data.source_codes,
             observed_pair=(data.observed_pair if split == "train" and self.model_cfg.get("training", {}).get("fridge_continuity") is not None else None),
-            observed_all=(data.observed_all if split == "train" and (self.paired_background or self.paired_cross) else None),
+            observed_all=(data.observed_all if split == "train" and (self.paired_background or self.paired_cross or self.difficulty_sampling) else None),
             random_mix_alignment_app_index=(
                 self.random_mix_alignment_app_index if split == "train" else None
             ),
@@ -915,6 +959,7 @@ class NILMDataLoader:
             random_mix_alignment_probabilities=self.random_mix_alignment_probabilities,
             paired_background=self.paired_background if split == "train" else False,
             paired_cross=self.paired_cross if split == "train" else False,
+            difficulty_sampling=self.difficulty_sampling if split == "train" else False,
         )
         if len(dataset) == 0:
             _, segment_lengths = np.unique(data.segment_ids, return_counts=True)
