@@ -84,21 +84,31 @@ def scenarios(label, sub, rows, post):
                        leakage_wh=power[keep & ~on, i].sum()*8/3600)
 
 
-def run(run_dir, base, data, out):
+def run(run_dir, base, data, out, windows):
     out.mkdir(parents=True, exist_ok=False)
     cfg = load_yaml(run_dir / "config_merged.yaml")
     assert cfg["model"]["architecture"]["gate_mode"] == "none"
-    _configure_cuda(cfg["model"]["training"])
-    # E07's hook reads u before multiplication. Recreate q*u only as a diagnostic.
-    cfg["model"]["architecture"]["gate_mode"] = "soft"
     adapter = MARTNILMAdapter(cfg, data_root=str(data.resolve()))
-    raw, soft, epoch = predict(adapter, run_dir / "best.pt", out)
+    if windows is None:
+        # Read the unscaled head via E07's hook and compute a soft diagnostic in one pass.
+        _configure_cuda(cfg["model"]["training"])
+        cfg["model"]["architecture"]["gate_mode"] = "soft"
+        predict(adapter, run_dir / "best.pt", out)
+        windows = out / "windows.npz"
+    loader = adapter._data_loader()
     cal = load_yaml(run_dir / "state_calibration.json")
-    hard = apply_state_calibration(raw, cal)
     saved = PredictionBundle.load(run_dir / "validation_predictions.npz")
     baseline = PredictionBundle.load(base / "validation_predictions.npz")
-    for attr in ["y_pred_watts", "y_pred_on", "y_pred_state_prob", "csv_timesteps"]:
-        np.testing.assert_array_equal(getattr(hard, attr), getattr(saved, attr))
+    # Fixed-window replay. Never infer missing raw watts by dividing by the state score.
+    w = np.load(windows)
+    z, times = loader.reconstruct_timeline_from_windows("validation", w["raw_z"])
+    soft_z, _ = loader.reconstruct_timeline_from_windows("validation", w["soft_z"])
+    q, _ = loader.reconstruct_timeline_from_windows("validation", w["score"].astype(np.float64))
+    np.testing.assert_array_equal(times, saved.csv_timesteps)
+    np.testing.assert_array_equal(apply_state_calibration(saved, cal).y_pred_on, saved.y_pred_on)
+    raw = replace(saved, y_pred_watts=loader.denorm_to_watts(z), y_pred_state_prob=q)
+    soft = replace(raw, y_pred_watts=loader.denorm_to_watts(soft_z))
+    hard = apply_state_calibration(raw, cal)
     for attr in ["csv_timesteps", "segment_ids", "y_true_watts", "y_true_on", "appliances"]:
         np.testing.assert_array_equal(getattr(hard, attr), getattr(baseline, attr))
     ref_norm = load_yaml(base / "config_merged.yaml")["experiment"]["normalization"]
@@ -109,7 +119,8 @@ def run(run_dir, base, data, out):
         for app in hard.appliances:
             assert np.float32(ref_norm["appliances"][app][key]) == np.float32(norm["appliances"][app][key])
     post = resolve_power_postprocess(cfg["experiment"], hard.appliances, cfg["model"])
-    models = {"MART-NILM": baseline, "E08-A": hard, "E08-B": replace(raw, y_pred_on=hard.y_pred_on),
+    models = {"MART-NILM": baseline, "E08-A saved": saved,
+              "E08-A": hard, "E08-B": replace(raw, y_pred_on=hard.y_pred_on),
               "soft": replace(soft, y_pred_on=hard.y_pred_on), "double": apply_state_calibration(soft, cal),
               "fixed 0.5": apply_state_calibration(raw, {"thresholds": dict.fromkeys(raw.appliances, .5)})}
     models["E08-B"].save(out / "ungated.npz")
@@ -119,9 +130,6 @@ def run(run_dir, base, data, out):
     assert not rows.duplicated(["dataset", "house", "sequence_id", "unix_time"]).any()
     # The standard loader floors predictions at 0 W during denormalization.
     # Recover signed watts separately, before either clipping or hard masking.
-    loader = adapter._data_loader()
-    z, times = loader.reconstruct_timeline_from_windows("validation", np.load(out / "windows.npz")["raw_z"])
-    np.testing.assert_array_equal(times, hard.csv_timesteps)
     signed = z * loader.norm.target_std + loader.norm.target_mean
     np.testing.assert_allclose(np.maximum(signed, 0), raw.y_pred_watts)
     np.savez_compressed(out / "signed.npz", watts=signed, times=times)
@@ -167,12 +175,15 @@ def run(run_dir, base, data, out):
     for file, records in [("diagnostics", diag), ("scenarios", context), ("events", events), ("paired", effects)]:
         pd.DataFrame(records).to_csv(out / (file+".csv"), index=False)
     paper = [(name, *[scores[(scores.house == h) & (scores.method == name)] for h in list(groups)[1:]])
-             for name in ["MART-NILM", "E08-A", "E08-B"]]
+             for name in ["MART-NILM", "E08-A saved", "E08-A", "E08-B"]]
     save_paper_metrics_figure(paper, out / "validation.png")
     files = [p / f for p in (base, run_dir) for f in ("best.pt", "config_merged.yaml",
               "validation_predictions.npz", "state_calibration.json")]
-    manifest = dict(epoch=epoch, rows=len(frame), covered=len(rows), calibration=cal,
-                    sha256={str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in files+[csv]})
+    manifest = dict(epoch=load_yaml(run_dir/"training_time.json")["best_epoch"],
+                    rows=len(frame), covered=len(rows), calibration=cal,
+                    mask_changes=int((hard.y_pred_on != saved.y_pred_on).sum()),
+                    replay_diff_w=float(np.abs(hard.y_pred_watts-saved.y_pred_watts).mean()),
+                    sha256={str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in files+[csv,windows]})
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2))
     print(scores.query("appliance == 'overall'")[["house","method","mae","on_mae","off_mae",
                                                 "average_precision","f1"]].to_string(index=False))
@@ -180,7 +191,8 @@ def run(run_dir, base, data, out):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--windows", type=Path, help="Reuse E07-format outputs of this E08 checkpoint.")
     for arg in ["run", "baseline", "data-path", "out"]:
         parser.add_argument("--"+arg, type=Path, required=True)
     args = parser.parse_args()
-    run(args.run, args.baseline, args.data_path, args.out)
+    run(args.run, args.baseline, args.data_path, args.out, args.windows)
