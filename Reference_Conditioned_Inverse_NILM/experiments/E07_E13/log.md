@@ -1,5 +1,56 @@
 # E07–E13 进度与复现日志
 
+## 2026-12-20 · E08 · 训练登记
+
+训练机任务 NILM_E08_2026_v1，提交 61eb896。只给本次调用加 --e08，使用现有
+gate_mode=none。直接监督未缩放功率，仍训练状态头。共享主干、采样、损失和学习率不变。
+明确只验证时同时关闭原会预载入测试户的加载器和分区统计。训练日志仅列出 train 和
+validation。梯度检查用两个 1024 点窗口。五路功率直接反传时五个状态头均无梯度，
+功率头梯度非零。状态二元交叉熵反传时五个状态头与共享特征提取器梯度均非零。
+
+父对照为原始 MART-NILM，未重训。基线 E07 保存结果按真实和预测状态复算
+（本地 results/E07_E13/E07/2026/Base_v2/gate_breakdown.csv，原评估器限幅）。
+冰箱正确检出 127167 点，实测平均 90.014 W，双门输出 61.000 W，单硬门 98.447 W。
+误报 38543 点的输出从 56.616 W 升至 121.223 W。漏判 13371 点两种读出均为 0。
+这解释了直接取消软门控为什么会退步。微波炉正确检出点 MAE 也从 256.699 升至 298.003 W。
+
+训练机仓库根目录执行以下命令，标准输出、错误及退出码在 runs/_logs/NILM_E08_2026_v1.*。
+种子 2026，参数 1372826，训练 2933 窗/轮、46 批/轮，验证 597 窗/轮、10 批/轮。
+
+~~~powershell
+& "C:/Users/PC/anaconda3/envs/nilm/python.exe" -u Reference_Conditioned_Inverse_NILM/stage2/main.py --mode train_evaluate --conditioning none --e08 --seed 2026 --epochs 150 --skip-training-plots --eval-splits validation --data-path multi_appliances_NILM/datasets/mixed_ukdale_refit_5w_all_house_split --run-dir Reference_Conditioned_Inverse_NILM/results/E07_E13/E08/2026/direct_v1
+~~~
+
+## 2026-12-20 · E12-0 · 来源清点
+
+提交 db4371d，训练机退出 0。新来源限定在五个 Stage 2 训练户及原始五周时间内，
+1857045 行，逐户核对 selection_summary.csv 行数与时间、通道配置的唯一性和观测标志。
+按户及连续序列提取，检查 8 秒采样，不拼接间断。复用原事件规则、上下文、长周期和
+功率不一致筛查。识别事件以原采集规则为准，非 Stage 2 CSV 的 ON 标签计数。
+新旧户集合无交集，均排除验证与测试户。未用新库训练或拟合归一化。
+
+|来源|水壶|冰箱|洗碗机|洗衣机|微波炉|合计|
+|---|---:|---:|---:|---:|---:|---:|
+|原训练池|5668|53011|527|1323|4655|65184|
+|新增 UK 1|152|693|6|17|162|1030|
+|新增 REFIT|1069|2801|105|105|561|4641|
+|候选合并|6889|56505|638|1445|5378|70855|
+
+新增 7208 个候选，缺 OFF 上下文 1491，长周期歧义 1，短事件不一致 33，持续不一致 12，
+合格 5671。未发现同户同通道相同时间段重复。6 项相同波形哈希来自 REFIT 9 不同时间，
+只标记，未将相同量化值自动当作重复采集。REFIT 11 仅 3 个合格冰箱事件，不能单户抽 4 个。
+旧库的逐点观测标志未随导出保存，实测比例缺失，以事件标识作原片段标识。
+通道依据预处理配置，未回溯原始电表接线。仅完成清点，实际扩库训练仍须核查哈希、
+按输入来源排除住户和事件。E08 不依赖该库。
+
+训练机 results/E07_E13/E12-0/2026/inventory_v1/ 内 original.csv、candidates.csv、
+expanded.csv 分别为原始池、含拒绝原因的新来源及合并清单。counts.csv、hash_matches.csv、
+manifest.json 已取回本地。时间范围为左闭右开。
+
+~~~powershell
+& "C:/Users/PC/anaconda3/envs/nilm/python.exe" Reference_Conditioned_Inverse_NILM/stage2/diagnostics/e12_inventory.py --data-path multi_appliances_NILM/datasets/mixed_ukdale_refit_5w_all_house_split --out Reference_Conditioned_Inverse_NILM/results/E07_E13/E12-0/2026/inventory_v1
+~~~
+
 ## 2026-12-20 · 协议第 2 项 · E11-A 和 E11-P
 
 训练机 RTX 4090，验证或训练参考诊断。新增训练更新 0，未读取测试集，未调阈值，未晋级。
@@ -281,8 +332,8 @@ E04 和 E05 均依赖 results/protocol_20261215_E03a/stage1/best.pt。E04 的参
 |E07-C|硬门控|已执行|五组 v2|冰箱开启改善，整体退步|
 |E11-A|参考干预及长度控制|已完成|E04c v1、E05 v2、E02 v1|E04 功率敏感，不晋级|
 |E11-P|失真探针|已完成|E03a v1，880 事件|微波炉中断未通过|
-|E12-0|数据清点及防泄漏|待执行|—|待定|
-|E08-A|独立训练加硬门控|待执行|—|待定|
+|E12-0|数据清点及防泄漏|已清点|inventory_v1|旧数据观测标记缺失，未用于训练|
+|E08-A|独立训练加硬门控|运行中|direct_v1|待定|
 |E08-B|同权重无门控|待执行|—|待定|
 |E09-A-bg|背景配对零权重|待执行|—|待定|
 |E09-B|背景一致性|待执行|—|待定|
