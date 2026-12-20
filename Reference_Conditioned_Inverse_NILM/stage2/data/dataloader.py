@@ -324,10 +324,6 @@ class WindowDataset(Dataset):
             random_mix_alignment_probabilities or [1.0], dtype=torch.float64
         )
         self.paired_background = bool(paired_background)
-        if self.paired_background and self.random_mix_prob > 0.0:
-            raise ValueError(
-                "paired background consistency and random_mix cannot be enabled together"
-            )
         if self.random_mix_mode not in {"full", "background_swap"}:
             raise ValueError(
                 "random_mix_mode must be one of: full, background_swap"
@@ -420,20 +416,19 @@ class WindowDataset(Dataset):
         return len(self.indices)
 
     def __getitem__(self, index: int):
-        if self.paired_background:
-            # Counterfactual pair: identical appliance targets/states under two
-            # residual backgrounds.  The first view stays fully real so the
-            # consistency term has a stable reference distribution.
-            x, y, z = self._real_window(index)
-            x_swapped, _, _ = self._background_swap_window(index)
-            x = (x, x_swapped)
-        elif self.random_mix_prob > 0.0 and float(torch.rand(())) < self.random_mix_prob:
+        if self.random_mix_prob > 0.0 and float(torch.rand(())) < self.random_mix_prob:
             if self.random_mix_mode == "background_swap":
                 x, y, z = self._background_swap_window(index)
             else:
                 x, y, z = self._random_mix_window()
         else:
             x, y, z = self._real_window(index)
+
+        if self.paired_background:
+            # E09: preserve the original real/focal-mix anchor distribution.
+            # Only the second view receives a different training-house residual.
+            x_swapped, _, _ = self._background_swap_window(index, y)
+            x = (x, x_swapped)
 
         if self.target_mode == "full_input":
             return x, y, z
@@ -577,6 +572,7 @@ class WindowDataset(Dataset):
     def _background_swap_window(
         self,
         index: int,
+        anchor_target: torch.Tensor | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         """Keep one real target window and replace only its residual background.
 
@@ -592,13 +588,17 @@ class WindowDataset(Dataset):
             background_index = (background_index + 1) % len(self.indices)
         background = int(self.indices[background_index])
 
-        power = self.targets_watts[anchor:anchor + seq_len]
-        states = self.states[anchor:anchor + seq_len]
+        if anchor_target is None:
+            power = self.targets_watts[anchor:anchor + seq_len]
+            states = self.states[anchor:anchor + seq_len]
+        else:
+            power = self.norm.denorm(anchor_target.numpy())
+            states = None
         mains = power.sum(axis=1) + self.residual_watts[background:background + seq_len]
 
         x = np.asarray(self.norm.normalize_inputs(mains), dtype=self.inputs.dtype)
         y = np.asarray(self.norm.normalize_targets(power), dtype=self.targets.dtype)
-        return torch.from_numpy(x).unsqueeze(-1), torch.from_numpy(y), torch.from_numpy(states)
+        return torch.from_numpy(x).unsqueeze(-1), torch.from_numpy(y), (torch.from_numpy(states) if states is not None else None)
 
 
 def _csv_column_map(csv_cfg: dict[str, Any], appliances: list[str]) -> tuple[list[str], list[str]]:
